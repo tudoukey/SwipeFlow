@@ -482,7 +482,10 @@ final class HlsRoute {
         final source = Uri.parse(next.url);
         final answer = await upstream.get(source, {...next.headers, ..._headersFor(source)});
         _cookies.receive(answer.url, answer.setCookies);
-        if (answer.status != HttpStatus.ok) throw UpstreamStatusException(answer.status, source);
+        if (answer.status != HttpStatus.ok) {
+          unawaited(answer.body.drain<void>().catchError((Object _) {}));
+          throw UpstreamStatusException(answer.status, source);
+        }
         var text = utf8.decode(await _read(answer.body, maxPlaylistBytes), allowMalformed: true);
         if (recipe.master != null && text.contains('#EXT-X-STREAM-INF')) text = recipe.master!(source, text);
         final urls = <Uri>[

@@ -992,8 +992,8 @@ final class LocalInteraction extends ChangeNotifier {
     return a.kind == b.kind &&
         a.giftId == b.giftId &&
         a.at.millisecondsSinceEpoch == b.at.millisecondsSinceEpoch &&
-        a.platform == b.platform &&
-        a.roomId == b.roomId;
+        LiveRoom.identityKeyFor(platform: a.platform, roomId: a.roomId) ==
+            LiveRoom.identityKeyFor(platform: b.platform, roomId: b.roomId);
   }
 
   // ---- local danmaku style ----

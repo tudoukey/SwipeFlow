@@ -553,16 +553,28 @@ final class DownloadEngine {
   /// server stalls between chunks.
   Stream<List<int>> _chunks(Stream<List<int>> body, CancelToken token) async* {
     final iterator = StreamIterator(body);
+    Completer<bool>? cancelled;
+    final cancelWatch = token.whenCancelled.asStream().listen((_) {
+      final pending = cancelled;
+      cancelled = null;
+      if (pending != null && !pending.isCompleted) pending.complete(false);
+    });
     try {
       while (true) {
-        final hasNext = await Future.any([
-          iterator.moveNext(),
-          token.whenCancelled.then((_) => throw const _Failure('cancelled')),
-        ]);
+        if (token.isCancelled) throw const _Failure('cancelled');
+        final move = iterator.moveNext();
+        // If cancellation wins the race, a late error from the response is
+        // dropped rather than left unhandled.
+        unawaited(move.catchError((Object _) => false));
+        final race = cancelled ??= Completer<bool>();
+        final hasNext = await Future.any([move, race.future]);
+        if (identical(cancelled, race)) cancelled = null;
+        if (token.isCancelled) throw const _Failure('cancelled');
         if (!hasNext) break;
         yield iterator.current;
       }
     } finally {
+      await cancelWatch.cancel();
       // Do not await: cancelling a stalled response can wait for the
       // server, and pause must stop now. Late chunks are dropped.
       unawaited(iterator.cancel().catchError((Object _) {}));

@@ -75,7 +75,7 @@ bool autoRecordOn(RecordTask? task) {
 
 /// The task of [room] among [tasks].
 RecordTask? recordTaskOf(Iterable<RecordTask> tasks, LiveRoom room) =>
-    tasks.where((task) => task.platform == room.platform && task.roomId == room.roomId).firstOrNull;
+    tasks.where((task) => task.matchesRoom(room)).firstOrNull;
 
 /// The qualities offered for "这次录制": the room's own (as the platform
 /// names them, once each), else the settings' five preferences.

@@ -142,7 +142,13 @@ final class GiftCombiner {
     }
     // Over the limit: a paid gift still counts on its combo's line.
     if (key != null && gift != null && combo != null) {
-      if (!gift.free) return _merge(key, combo, message, gift, now, restarted: combo.restartedBy(gift));
+      if (!gift.free) {
+        if (combo.restartedBy(gift)) {
+          _remember(key, combo);
+          return _addLine(key, message, gift, now);
+        }
+        return _merge(key, combo, message, gift, now);
+      }
       _remember(key, combo);
     }
     _dropped++;
@@ -200,15 +206,8 @@ final class GiftCombiner {
     return GiftOutcome.added;
   }
 
-  GiftOutcome _merge(
-    String key,
-    _Combo combo,
-    LiveMessage message,
-    LiveGift gift,
-    DateTime now, {
-    bool restarted = false,
-  }) {
-    final total = restarted ? combo.total + gift.count : totalOf(combo.total, gift);
+  GiftOutcome _merge(String key, _Combo combo, LiveMessage message, LiveGift gift, DateTime now) {
+    final total = totalOf(combo.total, gift);
     final running = gift.comboTotal ?? combo.running;
     if (total == combo.total) {
       // Nothing new to show (a combo's summary that adds nothing).

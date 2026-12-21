@@ -389,8 +389,7 @@ final class AppRecording {
   }
 
   /// The task of [room], if any.
-  RecordTask? taskFor(LiveRoom room) =>
-      recorder?.tasks.where((task) => task.platform == room.platform && task.roomId == room.roomId).firstOrNull;
+  RecordTask? taskFor(LiveRoom room) => recorder?.tasks.where((task) => task.matchesRoom(room)).firstOrNull;
 
   /// Adds (or returns) the task of [room] as the user asked (3.x
   /// `addTask`): starts it now, or waits for the room to go live.
