@@ -75,7 +75,7 @@ class _RecordButtonState extends ConsumerState<RecordButton> {
       if (mounted) setState(() {});
     });
     _notices = recorder?.notices.listen((notice) {
-      if (!mounted || notice.task.platform != widget.room.platform || notice.task.roomId != widget.room.roomId) return;
+      if (!mounted || !notice.task.matchesRoom(widget.room)) return;
       if (recordNoticeText(notice) case final text?) AppNavigator.toast(text);
     });
   }
