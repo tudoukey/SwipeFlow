@@ -98,9 +98,7 @@ final class RoomRuntime {
   bool get disposed => _disposed;
 
   /// Whether this plays [room].
-  bool holds(LiveRoom room) =>
-      controller.room.platform.trim().toLowerCase() == room.platform.trim().toLowerCase() &&
-      controller.room.roomId == room.roomId;
+  bool holds(LiveRoom room) => controller.room.hasSameIdentity(room);
 
   Future<void>? _disposal;
 

@@ -241,7 +241,7 @@ final class Recorder {
     bool? autoRecord,
   }) async {
     if (_closing || !await _access(interactive: true) || _closing) return null;
-    final existing = _tasks.where((task) => task.roomId == room.roomId && task.platform == room.platform).firstOrNull;
+    final existing = _tasks.where((task) => task.matchesRoom(room)).firstOrNull;
     if (existing != null) return existing;
     final task = RecordTask.fromRoom(room, now: clock.now())
       ..qualityOverride = quality

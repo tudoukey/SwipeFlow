@@ -15,7 +15,10 @@ String safePathComponent(String text, {bool asciiOnly = false, int maxRunes = 80
   value = value.replaceAll(RegExp('_+'), '_').replaceAll(RegExp(r'[. ]+$'), '');
   if (value.isEmpty || value.replaceAll('_', '').isEmpty || value == '.' || value == '..') return 'unknown';
   final runes = value.runes.toList(growable: false);
-  if (runes.length > maxRunes) value = String.fromCharCodes(runes.take(maxRunes));
+  if (runes.length > maxRunes) {
+    value = String.fromCharCodes(runes.take(maxRunes)).replaceAll(RegExp(r'[. ]+$'), '');
+    if (value.isEmpty) return 'unknown';
+  }
   if (_windowsReservedName.hasMatch(value)) value = '_$value';
   return value;
 }

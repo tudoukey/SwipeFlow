@@ -325,6 +325,7 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> wit
       _retryTimer?.cancel();
       unawaited(_downloadKeepAlive('stop'));
     }
+    _progress.dispose();
     super.dispose();
   }
 
@@ -490,10 +491,14 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> wit
   Future<void> _install() async {
     final file = _file;
     if (file == null || _opening || !_canVerify || _cancel.isCancelled) return;
-    if (Platform.isAndroid && file.path.toLowerCase().endsWith('.apk') && !await SystemAccess.canInstallPackages()) {
-      AppNavigator.toast(i18n('grant_install_permission'));
-      await SystemAccess.openInstallSettings();
-      return;
+    if (Platform.isAndroid && file.path.toLowerCase().endsWith('.apk')) {
+      final allowed = await SystemAccess.canInstallPackages();
+      if (!mounted) return;
+      if (!allowed) {
+        AppNavigator.toast(i18n('grant_install_permission'));
+        await SystemAccess.openInstallSettings();
+        return;
+      }
     }
     final lower = file.path.toLowerCase();
     if (lower.endsWith('.zip') || lower.endsWith('.tar.gz')) {

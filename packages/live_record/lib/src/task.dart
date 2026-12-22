@@ -415,6 +415,11 @@ final class RecordTask {
   /// No progress for 30 seconds.
   bool isStalledAt(DateTime now) => lastUpdate != null && now.difference(lastUpdate!).inSeconds > 30;
 
+  /// Whether this task is for [room]: the same platform and room, compared
+  /// as [LiveRoom.identityKey] does (Twitch room ids ignore case).
+  bool matchesRoom(LiveRoom room) =>
+      LiveRoom.identityKeyFor(platform: platform, roomId: roomId) == room.identityKey;
+
   /// Takes title, names, audience and state from [room] (3.x
   /// `updateFromRoom`; v4 rooms have no null fields, so empty text keeps the
   /// stored value).

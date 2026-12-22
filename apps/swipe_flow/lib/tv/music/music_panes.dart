@@ -982,6 +982,7 @@ class _TvMusicImportPageState extends ConsumerState<TvMusicImportPage> {
               tracks: tracks,
             );
       }
+      if (!mounted) return;
       setState(() => _result = result);
     } on Object catch (error) {
       if (mounted) setState(() => _error = error);

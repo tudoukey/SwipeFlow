@@ -216,17 +216,17 @@ final class FlvSplicer {
   /// Runs until the output ends; throws when the first connection cannot be
   /// opened or is not FLV.
   Future<void> run() async {
-    final first = await _open(_line);
-    if (_cancelled) {
-      await first.cancel();
-      return;
-    }
-    _source = first;
-    final header = await first.next();
-    if (header == null) throw const FormatException('Empty FLV upstream');
-    _emit(header);
-    _scheduleRenewal();
     try {
+      final first = await _open(_line);
+      if (_cancelled) {
+        await first.cancel();
+        return;
+      }
+      _source = first;
+      final header = await first.next();
+      if (header == null) throw const FormatException('Empty FLV upstream');
+      _emit(header);
+      _scheduleRenewal();
       while (!_cancelled) {
         final ready = _ready;
         if (ready != null && (!ready.aligned || _handoverExpired(ready))) {
@@ -378,7 +378,15 @@ final class FlvSplicer {
     try {
       final next = await _renew(_line).timeout(timings.renewTimeout);
       if (_cancelled) return null;
-      source = await _open(next).timeout(timings.connectTimeout);
+      final opening = _open(next);
+      source = await opening.timeout(
+        timings.connectTimeout,
+        onTimeout: () {
+          // The wait ended; a connection that arrives later is closed.
+          unawaited(opening.then((late) => late.cancel(), onError: (Object _) {}));
+          throw TimeoutException('FLV connect timed out', timings.connectTimeout);
+        },
+      );
       if (_cancelled) {
         await source.cancel();
         return null;

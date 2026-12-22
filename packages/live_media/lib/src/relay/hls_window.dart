@@ -69,8 +69,17 @@ final class _Segment {
   Future<Uint8List?>? body;
   int bytes = 0;
   bool failed = false;
+  _Download? download;
 
   bool get starts => tags.contains('#EXT-X-DISCONTINUITY');
+}
+
+/// One segment body on its way: its subscription and completion, and whether
+/// the window dropped it while it was arriving.
+final class _Download {
+  StreamSubscription<List<int>>? subscription;
+  Completer<void>? done;
+  bool dropped = false;
 }
 
 /// A parsed media playlist.
@@ -186,12 +195,27 @@ final class HlsMediaWindow {
     if (next == null || sequence + 1 > next) _next = sequence + 1;
     // The delivered one stays for a retry; older ones go.
     for (final old in _known.values.where((segment) => segment.sequence < sequence && segment.body != null).toList()) {
-      old
-        ..body = null
-        ..bytes = 0;
+      _discard(old);
     }
     _activate();
     _download();
+  }
+
+  /// Drops what [segment] holds and stops a download still running; the late
+  /// body is not kept.
+  void _discard(_Segment segment) {
+    segment
+      ..body = null
+      ..bytes = 0;
+    final download = segment.download;
+    if (download == null) return;
+    segment.download = null;
+    download.dropped = true;
+    final subscription = download.subscription;
+    if (subscription != null) _downloadsInFlight.remove(subscription);
+    unawaited(subscription?.cancel());
+    final done = download.done;
+    if (done != null && !done.isCompleted) done.complete();
   }
 
   void _activate() {
@@ -392,11 +416,18 @@ final class HlsMediaWindow {
   }
 
   Future<Uint8List?> _get(_Segment segment) async {
+    final download = _Download();
+    segment.download = download;
     try {
       final answer = await _fetch(segment.url);
       if (answer.status != 200) {
         unawaited(answer.body.drain<void>().catchError((Object _) {}));
         throw StateError('upstream ${answer.status}');
+      }
+      if (download.dropped) {
+        // Dropped while connecting: its body is not kept.
+        unawaited(answer.body.drain<void>().catchError((Object _) {}));
+        return null;
       }
       final builder = BytesBuilder(copy: false);
       final done = Completer<void>();
@@ -417,21 +448,28 @@ final class HlsMediaWindow {
         },
         cancelOnError: true,
       );
+      download
+        ..subscription = subscription
+        ..done = done;
       _downloadsInFlight[subscription] = done;
       try {
         await done.future;
       } finally {
         _downloadsInFlight.remove(subscription);
       }
-      if (_closed) return null;
+      if (_closed || download.dropped) return null;
       final bytes = builder.takeBytes();
       segment.bytes = bytes.length;
       return bytes;
     } on Object {
-      segment
-        ..failed = true
-        ..bytes = 0;
+      if (!download.dropped) {
+        segment
+          ..failed = true
+          ..bytes = 0;
+      }
       return null;
+    } finally {
+      if (identical(segment.download, download)) segment.download = null;
     }
   }
 
@@ -448,9 +486,7 @@ final class HlsMediaWindow {
       // The reader stopped reading this playlist (a discarded variant).
       _active = false;
       for (final segment in _known.values) {
-        segment
-          ..body = null
-          ..bytes = 0;
+        _discard(segment);
       }
       return;
     }

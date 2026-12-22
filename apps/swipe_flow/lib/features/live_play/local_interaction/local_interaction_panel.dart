@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -787,11 +788,14 @@ class _LocalHistoryState extends State<LocalHistory> {
     final inPanel = widget.inPanel;
     final session = widget.session;
     final place = session?.place;
+    final placeKey = place == null ? null : LiveRoom.identityKeyFor(platform: place.platform, roomId: place.roomId);
     final all = _local.events;
     final events = [
       for (final event in all)
         if (_filter.accepts(event) &&
-            (!_thisRoom || place == null || (event.platform == place.platform && event.roomId == place.roomId)))
+            (!_thisRoom ||
+                placeKey == null ||
+                LiveRoom.identityKeyFor(platform: event.platform, roomId: event.roomId) == placeKey))
           event,
     ];
     final shown = events.take(_shown).toList();

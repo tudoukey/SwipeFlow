@@ -124,12 +124,17 @@ class _RecordingPlayerPageState extends ConsumerState<RecordingPlayerPage> {
     final state = _session.state;
     if (state.duration <= Duration.zero) return;
     final at = resumePosition(state.position, state.duration);
-    await _meta.set(recordingPositionKey(_path), '${at.inMilliseconds}');
+    try {
+      await _meta.set(recordingPositionKey(_path), '${at.inMilliseconds}');
+    } on Object {
+      // A failed position write does not stop playback.
+    }
   }
 
   Future<void> _go(int index) async {
     if (index < 0 || index >= widget.files.length || index == _index) return;
     await _save();
+    if (!mounted) return;
     setState(() => _index = index);
     await _open();
   }
