@@ -223,6 +223,6 @@ if git diff --cached --quiet; then
   echo "Feed files already up to date."
 else
   git commit -m "chore(release): publish ${TAG} feed metadata [skip ci]"
-  git pull --rebase origin master
+  git pull --rebase --autostash origin master
   git push origin HEAD:master
 fi
