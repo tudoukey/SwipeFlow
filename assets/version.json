@@ -1,10 +1,10 @@
 {
   "version": "6.2.1",
-  "build_number": 6025,
-  "version_num": 602106025,
-  "version_desc": "- 刷流（SwipeFlow）测试版，构建 6025。\n- TVBox 海报补全：并发与上限提升、双源并行重试、控件限流与失败缓存过期。\n- TVBox 选集兜底：榜单/豆瓣站跨站搜索出选集。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+  "build_number": 6026,
+  "version_num": 602106026,
+  "version_desc": "- 对应 Android #116 构建，提交 60512d4。\n- fix(live_player): stop transient stall notices inflating reconnect count and bump to 6.2.1+6026\n- 修复直播间 4 秒卡顿提示后恢复前进未清零重连计数的问题（改善抖音弱网下「正在重连」反复累加）。\n- 包含 PR #1 全部 11 处静态审计修复及 2 处同类房间身份比较。\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
   "prerelease": true,
-  "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6025",
+  "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6026",
   "android_abis": [
     "arm64-v8a",
     "armeabi-v7a",
@@ -13,11 +13,11 @@
   "platforms": {
     "android": {
       "version": "6.2.1",
-      "build_number": 6025,
-      "version_num": 602106025,
-      "version_desc": "- 刷流（SwipeFlow）测试版，构建 6025。\n- TVBox 海报补全：并发与上限提升、双源并行重试、控件限流与失败缓存过期。\n- TVBox 选集兜底：榜单/豆瓣站跨站搜索出选集。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+      "build_number": 6026,
+      "version_num": 602106026,
+      "version_desc": "- 对应 Android #116 构建，提交 60512d4。\n- fix(live_player): stop transient stall notices inflating reconnect count and bump to 6.2.1+6026\n- 修复直播间 4 秒卡顿提示后恢复前进未清零重连计数的问题（改善抖音弱网下「正在重连」反复累加）。\n- 包含 PR #1 全部 11 处静态审计修复及 2 处同类房间身份比较。\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
       "prerelease": true,
-      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6025",
+      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6026",
       "android_abis": [
         "arm64-v8a",
         "armeabi-v7a",
@@ -26,11 +26,11 @@
     },
     "windows": {
       "version": "6.2.1",
-      "build_number": 6025,
-      "version_num": 602106025,
-      "version_desc": "- 刷流（SwipeFlow）测试版，构建 6025。\n- TVBox 海报补全：并发与上限提升、双源并行重试、控件限流与失败缓存过期。\n- TVBox 选集兜底：榜单/豆瓣站跨站搜索出选集。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+      "build_number": 6026,
+      "version_num": 602106026,
+      "version_desc": "- 对应 Android #116 构建，提交 60512d4。\n- fix(live_player): stop transient stall notices inflating reconnect count and bump to 6.2.1+6026\n- 修复直播间 4 秒卡顿提示后恢复前进未清零重连计数的问题（改善抖音弱网下「正在重连」反复累加）。\n- 包含 PR #1 全部 11 处静态审计修复及 2 处同类房间身份比较。\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
       "prerelease": true,
-      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6025",
+      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6026",
       "windows_msix_available": false
     }
   },
