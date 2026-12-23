@@ -258,16 +258,20 @@ final class _Failure implements Exception {
 /// Platform gating (Android only) is the app's job; this engine is plain
 /// Dart over the injected transport, so the app proxy applies per site.
 final class DownloadEngine {
-  /// Creates an engine writing into [directory] (created on demand).
+  /// Creates an engine writing into [directory] (created on demand). If
+  /// [resolveDirectory] is given, [init] awaits it before loading tasks and
+  /// uses its result as the folder; [directory] stays the fallback.
   new({
     required this.http,
     required this.store,
-    required this.directory,
+    required Directory directory,
+    Future<Directory> Function()? resolveDirectory,
     this.maxConcurrent = 2,
     this.maxAttempts = 3,
     this.retryDelay = const Duration(seconds: 2),
     this.requestTimeout = const Duration(seconds: 30),
-  });
+  }) : _directory = directory,
+       _resolveDirectory = resolveDirectory;
 
   /// Transport (the app's client, so the app proxy applies).
   final LiveHttp http;
@@ -275,8 +279,11 @@ final class DownloadEngine {
   /// Row persistence.
   final DownloadStore store;
 
+  Directory _directory;
+  final Future<Directory> Function()? _resolveDirectory;
+
   /// Folder finished files and `.part` partials live in.
-  final Directory directory;
+  Directory get directory => _directory;
 
   /// Fetches at once; kept small so playback keeps its bandwidth.
   final int maxConcurrent;
@@ -296,6 +303,7 @@ final class DownloadEngine {
   final Set<String> _removed = {};
   final StreamController<List<DownloadTask>> _changes = StreamController.broadcast();
   var _initialised = false;
+  Future<void>? _initializing;
   var _disposed = false;
 
   /// All tasks, oldest first.
@@ -310,14 +318,26 @@ final class DownloadEngine {
   /// Loads stored tasks. A task left `running` by a previous process
   /// becomes `paused` (its partial is kept for resume); `queued` tasks
   /// start again on their own.
-  Future<void> init() async {
-    if (_initialised) return;
-    _initialised = true;
+  Future<void> init() {
+    if (_initialised) return Future.value();
+    return _initializing ??= _initialize();
+  }
+
+  Future<void> _initialize() async {
+    final resolve = _resolveDirectory;
+    if (resolve != null) {
+      try {
+        _directory = await resolve();
+      } on Object {
+        // Keep the directory passed to the constructor.
+      }
+    }
     for (final task in await store.loadAll()) {
       final restored = task.status == DownloadStatus.running ? task.copyWith(status: DownloadStatus.paused) : task;
       _tasks[task.id] = restored;
       if (restored.status != task.status) await store.save(restored);
     }
+    _initialised = true;
     _emit();
     _pump();
   }

@@ -20,11 +20,17 @@ Future<Directory> resolveDownloadDirectory(SettingsStore settings, {required Dir
   return await defaultDownloadDirectory(dataRoot: dataRoot);
 }
 
-/// The default download folder: Android's app download folder
+/// Android's public download folder, shared with backups (`Download/SwipeFlow`).
+const androidPublicDownloadPath = '/storage/emulated/0/Download/SwipeFlow';
+
+/// The default download folder: on Android the public `Download/SwipeFlow`
+/// when the app may write there, else the app download folder
 /// (`Android/data/<package>/files/Download/swipe_flow`, no permission needed,
-/// as 3.x), elsewhere `downloads` in the data folder (3.x's `DOWNLOADS`).
+/// as 3.x); elsewhere `downloads` in the data folder (3.x's `DOWNLOADS`).
 Future<Directory> defaultDownloadDirectory({required Directory dataRoot}) async {
   if (Platform.isAndroid) {
+    final public = Directory(androidPublicDownloadPath);
+    if (await canWriteDirectory(public)) return public;
     try {
       final downloads = await getDownloadsDirectory();
       if (downloads != null) {

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_download/live_download.dart';
 import 'package:live_store/live_store.dart';
 import 'package:path/path.dart' as p;
+import 'package:swipe_flow/app/downloads.dart';
 import 'package:swipe_flow/app/services.dart';
 import 'package:swipe_flow/i18n/i18n.dart';
 import 'package:swipe_flow/routes/app_navigator.dart';
@@ -73,14 +74,19 @@ final class _DownloadsTableStore implements DownloadStore {
   });
 }
 
-/// The one offline download engine of the app, writing under the data
-/// folder so finished files survive cache clears and stay app-private.
+/// The one offline download engine of the app. New Android downloads go to
+/// the public `Download/SwipeFlow` when the app may write there (the same
+/// folder as backups), so finished files are visible in the file manager;
+/// without storage access they stay in the app-private data folder. Existing
+/// tasks keep their stored `filePath`.
 final Provider<DownloadEngine> offlineDownloadsProvider = Provider((ref) {
   final services = ref.watch(appServicesProvider);
+  final fallback = Directory(p.join(services.dataRoot.path, 'offline_downloads'));
   final engine = DownloadEngine(
     http: services.http,
     store: _DownloadsTableStore(services.store.database),
-    directory: Directory(p.join(services.dataRoot.path, 'offline_downloads')),
+    directory: fallback,
+    resolveDirectory: () => _resolveOfflineDownloadDirectory(fallback),
   );
   unawaited(engine.init());
   final keepAlive = _OfflineDownloadKeepAlive(engine);
@@ -90,6 +96,14 @@ final Provider<DownloadEngine> offlineDownloadsProvider = Provider((ref) {
   });
   return engine;
 });
+
+Future<Directory> _resolveOfflineDownloadDirectory(Directory fallback) async {
+  if (Platform.isAndroid) {
+    final public = Directory(androidPublicDownloadPath);
+    if (await canWriteDirectory(public)) return public;
+  }
+  return fallback;
+}
 
 /// Stable dedupe id for one downloadable item of one source.
 String offlineDownloadId(String source, String itemKey) =>
