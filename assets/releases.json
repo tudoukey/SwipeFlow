@@ -1,6 +1,44 @@
 [
   {
     "version": "6.2.1",
+    "build_number": 6026,
+    "title": "刷流 SwipeFlow v6.2.1（构建 6026 · 测试版）",
+    "date": "2026-12-23",
+    "github": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6026",
+    "author": {
+      "name": "tudoukey",
+      "avatar": "https://github.com/tudoukey.png"
+    },
+    "changelog": "# 刷流 SwipeFlow 6.2.1（构建 6026 · 测试版）\n\n- 对应 Android #116 构建，提交 60512d4。\n- fix(live_player): stop transient stall notices inflating reconnect count and bump to 6.2.1+6026\n- 修复直播间 4 秒卡顿提示后恢复前进未清零重连计数的问题（改善抖音弱网下「正在重连」反复累加）。\n- 包含 PR #1 全部 11 处静态审计修复及 2 处同类房间身份比较。\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。\n",
+    "files": [
+      {
+        "name": "SwipeFlow-6.2.1-6026-android-arm64-v8a-release.apk",
+        "size": "154.21mb",
+        "downloads": 0,
+        "url": "https://github.com/tudoukey/SwipeFlow/releases/download/v6.2.1%2B6026/SwipeFlow-6.2.1-6026-android-arm64-v8a-release.apk",
+        "size_bytes": 161701429,
+        "sha256": "50d26bc80d17e7ed2091bee831f28d37c819f10d6440d7cd9d67136735de8a07"
+      },
+      {
+        "name": "SwipeFlow-6.2.1-6026-android-armeabi-v7a-release.apk",
+        "size": "127.92mb",
+        "downloads": 0,
+        "url": "https://github.com/tudoukey/SwipeFlow/releases/download/v6.2.1%2B6026/SwipeFlow-6.2.1-6026-android-armeabi-v7a-release.apk",
+        "size_bytes": 134134643,
+        "sha256": "38586fbf1c976a0fab176bf83d8abc0341a3fc086dda684643f523aca21f958e"
+      },
+      {
+        "name": "SwipeFlow-6.2.1-6026-android-x86_64-release.apk",
+        "size": "165.57mb",
+        "downloads": 0,
+        "url": "https://github.com/tudoukey/SwipeFlow/releases/download/v6.2.1%2B6026/SwipeFlow-6.2.1-6026-android-x86_64-release.apk",
+        "size_bytes": 173616354,
+        "sha256": "0c9584fd2161d2cf4b9157ef82299069f792ddb18f8fa0ee8cfd8c700d7e2cf9"
+      }
+    ]
+  },
+  {
+    "version": "6.2.1",
     "build_number": 6025,
     "title": "刷流 SwipeFlow v6.2.1（构建 6025 · 测试版）",
     "date": "2026-12-17",
