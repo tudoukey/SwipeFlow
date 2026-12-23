@@ -1,10 +1,10 @@
 {
   "version": "6.2.1",
-  "build_number": 6028,
-  "version_num": 602106028,
-  "version_desc": "- 对应 Android #118 构建，提交 945e320。\n- feat(version): add background download button to update dialog and bump to 6.2.1+6028\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+  "build_number": 6029,
+  "version_num": 602106029,
+  "version_desc": "- 对应 Android #119 构建，提交 c920516。\n- TVBox 海报刮削方案 B：补齐 CMS 搜索刮削、豆瓣综合搜索+降并发、新增 Bangumi 与 TVmaze 免 Key 源、猫眼地址规范化、设置页新增可选 TMDB API Key。\n- 液态玻璃 UI 统一（Pickle 风格）：升级 GlassSurface + 新增轻量 GlassPane，统一弹窗/底部面板/菜单/Toast/设置卡片/胶囊按钮。\n- 含 6028 的更新下载弹窗「后台下载」按钮。\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
   "prerelease": true,
-  "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6028",
+  "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6029",
   "android_abis": [
     "arm64-v8a",
     "armeabi-v7a",
@@ -13,11 +13,11 @@
   "platforms": {
     "android": {
       "version": "6.2.1",
-      "build_number": 6028,
-      "version_num": 602106028,
-      "version_desc": "- 对应 Android #118 构建，提交 945e320。\n- feat(version): add background download button to update dialog and bump to 6.2.1+6028\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+      "build_number": 6029,
+      "version_num": 602106029,
+      "version_desc": "- 对应 Android #119 构建，提交 c920516。\n- TVBox 海报刮削方案 B：补齐 CMS 搜索刮削、豆瓣综合搜索+降并发、新增 Bangumi 与 TVmaze 免 Key 源、猫眼地址规范化、设置页新增可选 TMDB API Key。\n- 液态玻璃 UI 统一（Pickle 风格）：升级 GlassSurface + 新增轻量 GlassPane，统一弹窗/底部面板/菜单/Toast/设置卡片/胶囊按钮。\n- 含 6028 的更新下载弹窗「后台下载」按钮。\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
       "prerelease": true,
-      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6028",
+      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6029",
       "android_abis": [
         "arm64-v8a",
         "armeabi-v7a",
@@ -26,11 +26,11 @@
     },
     "windows": {
       "version": "6.2.1",
-      "build_number": 6028,
-      "version_num": 602106028,
-      "version_desc": "- 对应 Android #118 构建，提交 945e320。\n- feat(version): add background download button to update dialog and bump to 6.2.1+6028\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+      "build_number": 6029,
+      "version_num": 602106029,
+      "version_desc": "- 对应 Android #119 构建，提交 c920516。\n- TVBox 海报刮削方案 B：补齐 CMS 搜索刮削、豆瓣综合搜索+降并发、新增 Bangumi 与 TVmaze 免 Key 源、猫眼地址规范化、设置页新增可选 TMDB API Key。\n- 液态玻璃 UI 统一（Pickle 风格）：升级 GlassSurface + 新增轻量 GlassPane，统一弹窗/底部面板/菜单/Toast/设置卡片/胶囊按钮。\n- 含 6028 的更新下载弹窗「后台下载」按钮。\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
       "prerelease": true,
-      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6028",
+      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6029",
       "windows_msix_available": false
     }
   },
