@@ -397,7 +397,7 @@ void main() {
       await tester.pump();
       expect(_frames(), findsOneWidget);
       final theme = _theme.light.tabBarTheme;
-      expect(theme.splashBorderRadius, BorderRadius.circular(8));
+      expect(theme.splashBorderRadius, BorderRadius.circular(20));
       expect(theme.overlayColor!.resolve({WidgetState.hovered}), isNot(Colors.transparent));
     });
 
@@ -427,7 +427,7 @@ void main() {
   });
 
   group('AppChip (c13)', () {
-    testWidgets("36 high, 8 corners; chosen: the secondary container and a tick in the logo's place", (tester) async {
+    testWidgets("36 high, 18 corners; chosen: the secondary container and a tick in the logo's place", (tester) async {
       await tester.pumpWidget(
         _app(
           Wrap(
@@ -450,7 +450,7 @@ void main() {
       expect(find.descendant(of: chip, matching: find.byIcon(Icons.check_rounded)), findsOneWidget);
       expect(find.byKey(const ValueKey('logo')), findsOneWidget);
       final theme = _theme.light;
-      expect(theme.chipTheme.shape, const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(8))));
+      expect(theme.chipTheme.shape, const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(18))));
       expect(theme.chipTheme.selectedColor, theme.colorScheme.secondaryContainer);
       final side = theme.chipTheme.side! as AppChipSide;
       expect(side.resolve({}), BorderSide(color: theme.colorScheme.outlineVariant));

@@ -273,6 +273,7 @@ const Map<String, Object> newInV4 = {
   'showUnplayableInDiscover': false, // UPGRADES unified rule, J02.1
   'detectClipboardRooms': true, // O03.2 (3.x always looked)
   'twitchLanguages': <String>[], // UPGRADES 8-3
+  'tmdbApiKey': '', // optional TVBox poster key; keyless sources are the default
   'pureBlackTheme': false, // A11.2 C-4
   'liquidGlass': true, // A01.6: liquid glass by default (A01.5 had the plain bar)
   'homeBottomBarOnWide': false, // V02.6 (issue #4): tablets keep the rail unless asked

@@ -203,6 +203,11 @@ abstract final class _AppSettings {
   /// 3.x's Twitch language filter (Chinese and Korean streams only).
   static const List<String> twitchLegacyLanguages = ['zh', 'ko'];
 
+  /// Optional TMDB API key (v3 key or v4 Read Access Token) for TVBox
+  /// poster scraping; empty uses only the free keyless sources. Kept in
+  /// settings so it follows backups and can be cleared in one tap.
+  static const tmdbApiKey = StringSetting('tmdbApiKey', section: 'app', defaultValue: '');
+
   // ---- favorite (favorite_room_controller.dart:16-24) ----
 
   /// Platforms shown on the home tabs, in order.
@@ -319,6 +324,7 @@ abstract final class _AppSettings {
     showUnplayableInDiscover,
     detectClipboardRooms,
     twitchLanguages,
+    tmdbApiKey,
     hotAreasList,
     preferPlatform,
     historyLimit,

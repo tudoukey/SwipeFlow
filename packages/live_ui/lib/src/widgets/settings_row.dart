@@ -6,6 +6,7 @@ import 'package:live_ui/src/theme/metrics.dart';
 import 'package:live_ui/src/theme/text_wrapping.dart';
 import 'package:live_ui/src/widgets/app_chip.dart';
 import 'package:live_ui/src/widgets/count_button.dart';
+import 'package:live_ui/src/widgets/glass.dart';
 import 'package:material_ui/material_ui.dart';
 
 // The settings row of every settings page (docs/A-界面设计/A11-设置界面/A11.1-设置总览, "设置行";
@@ -199,16 +200,25 @@ class SettingsGroup extends StatelessWidget {
         else
           // A Material, so list tiles on it (the platform accounts) keep
           // their ink. TV rows keep their complete frame even where their
-          // corner radius differs from the enclosing group's radius.
-          Material(
-            color: colors.surfaceContainerLow,
-            borderRadius: SettingsRowStyle.tvOf(context) ? AppRadii.listRow : AppRadii.card,
-            clipBehavior: SettingsRowStyle.tvOf(context) ? Clip.none : Clip.antiAlias,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: rows,
-            ),
+          // corner radius differs from the enclosing group's radius. On
+          // phones and desktops a light glass pane (no live blur) gives the
+          // group the app's glass material without costing a blur per card.
+          Builder(
+            builder: (context) {
+              final tv = SettingsRowStyle.tvOf(context);
+              final material = Material(
+                color: tv ? colors.surfaceContainerLow : Colors.transparent,
+                borderRadius: tv ? AppRadii.listRow : AppRadii.card,
+                clipBehavior: tv ? Clip.none : Clip.antiAlias,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: rows,
+                ),
+              );
+              if (tv) return material;
+              return GlassPane(radius: AppRadii.cardRadius, tint: colors.surfaceContainerLow, child: material);
+            },
           ),
         if (footer case final footer?) SettingsNote(footer),
         ?footerWidget,

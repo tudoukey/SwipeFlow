@@ -111,14 +111,22 @@ final class _SiteResult {
 /// and M3U/TXT live playlists. Type 3 JAR/script spiders are listed but
 /// every operation on them throws [TvBoxErrorKind.unsupportedType3].
 final class TvBoxClient {
-  /// Creates a client; transport defaults to dart:io.
-  new({TvBoxTransport? transport, String userAgent = tvBoxUserAgent, TvBoxSpiderHost? spiderHost})
-    : _transport = transport ?? _ioTransport,
-      _spiderHost = spiderHost,
-      _userAgent = userAgent.trim().isEmpty ? tvBoxUserAgent : userAgent.trim();
+  /// Creates a client; transport defaults to dart:io. [tmdbApiKey] is read
+  /// on each lookup so a key saved in settings takes effect at once; an
+  /// empty value keeps TMDB out of every request.
+  new({
+    TvBoxTransport? transport,
+    String userAgent = tvBoxUserAgent,
+    TvBoxSpiderHost? spiderHost,
+    String Function()? tmdbApiKey,
+  }) : _transport = transport ?? _ioTransport,
+       _spiderHost = spiderHost,
+       _tmdbApiKey = tmdbApiKey,
+       _userAgent = userAgent.trim().isEmpty ? tvBoxUserAgent : userAgent.trim();
 
   final TvBoxTransport _transport;
   final TvBoxSpiderHost? _spiderHost;
+  final String Function()? _tmdbApiKey;
 
   /// Whether type 3 JAR (`csp_`) sites can run on this platform.
   bool get jarSpiderSupported => _spiderHost != null;
@@ -980,7 +988,10 @@ final class TvBoxClient {
         StackTrace? firstStack;
         try {
           final result = await _cmsResult(site, {'ac': _cmsListAction(site), 'wd': keyword, 'pg': '$pageNum'});
-          if (result.items.isNotEmpty) return result.page(pageNum);
+          if (result.items.isNotEmpty) {
+            if (!enrichPosters) return result.page(pageNum);
+            return _withItems(result, await _enrichPosters(result.items)).page(pageNum);
+          }
         } on Object catch (error, stack) {
           firstError = error;
           firstStack = stack;
@@ -989,7 +1000,8 @@ final class TvBoxClient {
           final data = await _siteGet(site, {'wd': keyword, if (pageNum > 1) 'pg': '$pageNum'});
           var result = _parseResult(site, data);
           result = _withItems(result, await _fetchPic(site, result.items));
-          return result.page(pageNum);
+          if (!enrichPosters) return result.page(pageNum);
+          return _withItems(result, await _enrichPosters(result.items)).page(pageNum);
         } on Object {
           if (firstError != null) Error.throwWithStackTrace(firstError, firstStack!);
           rethrow;
@@ -1335,16 +1347,16 @@ final class TvBoxClient {
     print('[tvbox-poster] $message');
   }
 
-  /// Fills empty or unloadable covers (and missing scores) from
-  /// Douban by title, the way FongMi-class shells patch spider
-  /// lists whose items carry no (or dead) vod_pic. Cached per
-  /// title, at most 8 lookups at once and 90 items per page
-  /// (榜单页一页常有 50+ 条，旧上限 30 把后面的全漏了);
-  /// failures keep the placeholder/original cover and the widget
-  /// level fill retries on scroll.
+  /// Fills empty or unloadable covers (and missing scores) by title,
+  /// the way FongMi-class shells patch spider lists whose items carry no
+  /// (or dead) vod_pic. Cached per title, at most 4 lookups at once
+  /// (Douban throttles bursts with 403/418) and 120 items per page
+  /// (榜单页一页常有 50+ 条，旧上限 30 把后面的全漏了); failures keep the
+  /// placeholder/original cover and the widget level fill retries on
+  /// scroll.
   Future<List<TvBoxVod>> _enrichPosters(List<TvBoxVod> items) async {
     final candidates = [
-      for (var i = 0; i < items.length && i < 90; i++)
+      for (var i = 0; i < items.length && i < 120; i++)
         if (items[i].title.trim().isNotEmpty) i,
     ];
     if (candidates.isEmpty) return items;
@@ -1379,7 +1391,7 @@ final class TvBoxClient {
       }
     }
 
-    await Future.wait([for (var i = 0; i < 8 && i < candidates.length; i++) worker()]);
+    await Future.wait([for (var i = 0; i < 4 && i < candidates.length; i++) worker()]);
     return out;
   }
 
@@ -1431,11 +1443,8 @@ final class TvBoxClient {
     // lookup shared, not a burst that trips Douban rate limits.
     return _posterInflight.putIfAbsent(cleaned, () async {
       try {
-        var hit = await _posterRace(cleaned);
-        // One retry: a transient 403/timeout under burst load was
-        // pinning placeholders for the whole page.
-        hit ??= await _posterRace(cleaned);
-        _posterLog('douban "$cleaned" -> ${hit == null ? 'no match' : hit.pic}');
+        final hit = await _posterRace(cleaned);
+        _posterLog('poster "$cleaned" -> ${hit == null ? 'no match' : hit.pic}');
         _doubanCache[cleaned] = (hit: hit, at: DateTime.now());
         return hit;
       } finally {
@@ -1444,26 +1453,99 @@ final class TvBoxClient {
     });
   }
 
-  /// Douban rexxar and Maoyan in parallel; first real hit wins.
-  /// Sequential fallback stacked 6s timeouts per title and the
-  /// tail of a long list never got filled.
+  /// TMDB when the user saved a key, then Douban rexxar and Maoyan in
+  /// parallel, then the keyless fallbacks (Bangumi, TVmaze and Douban
+  /// suggest). First real hit wins.
   Future<({String pic, String score})?> _posterRace(String cleaned) async {
-    final results = await Future.wait([
+    final tmdb = await _tmdbLookup(cleaned);
+    if (tmdb != null && tmdb.pic.isNotEmpty) return tmdb;
+    final primary = await Future.wait([
       _doubanRexxar(cleaned),
       _maoyanLookup(cleaned),
     ]);
-    for (final hit in results) {
+    for (final hit in primary) {
       if (hit != null && hit.pic.isNotEmpty) return hit;
     }
-    return _doubanSuggest(cleaned);
+    final fallback = await Future.wait([
+      _doubanSuggest(cleaned),
+      _bangumiLookup(cleaned),
+      _tvmazeLookup(cleaned),
+    ]);
+    for (final hit in fallback) {
+      if (hit != null && hit.pic.isNotEmpty) return hit;
+    }
+    return null;
   }
 
-  Future<({String pic, String score})?> _doubanRexxar(String cleaned) async {
+  /// Optional TMDB lookup (v3 `api_key` query parameter or v4 Bearer
+  /// token). Never sends a request when no key is configured.
+  Future<({String pic, String score})?> _tmdbLookup(String cleaned) async {
+    final key = _tmdbApiKey?.call().trim() ?? '';
+    if (key.isEmpty) return null;
     try {
-      final uri = Uri.https('m.douban.com', '/rexxar/api/v2/search/movie', {
+      final bearer = key.contains('.') && key.length > 40;
+      final uri = Uri.https('api.themoviedb.org', '/3/search/multi', {
+        'query': cleaned,
+        'language': 'zh-CN',
+        'include_adult': 'false',
+        'page': '1',
+        if (!bearer) 'api_key': key,
+      });
+      final fetched = await _transport('GET', uri, {
+        'Accept': 'application/json',
+        if (bearer) 'Authorization': 'Bearer $key',
+      }, null).timeout(const Duration(seconds: 6));
+      if (fetched.status >= 400) {
+        _posterLog('tmdb HTTP ${fetched.status} for "$cleaned"');
+        return null;
+      }
+      final root = flexMap(_tryDecodeJson(fetched.body));
+      Map<String, Object?>? best;
+      for (final raw in flexList(root?['results'])) {
+        final entry = flexMap(raw);
+        if (entry == null) continue;
+        final mediaType = flexStr(entry['media_type']).toLowerCase();
+        if (mediaType.isNotEmpty && mediaType != 'movie' && mediaType != 'tv') continue;
+        if (flexStr(entry['poster_path']).isEmpty) continue;
+        best ??= entry;
+        final name = firstNonEmpty([flexStr(entry['title']), flexStr(entry['name'])]);
+        if (name == cleaned) {
+          best = entry;
+          break;
+        }
+      }
+      if (best == null) return null;
+      final poster = flexStr(best['poster_path']);
+      final average = best['vote_average'];
+      return (
+        pic: poster.startsWith('http') ? poster : 'https://image.tmdb.org/t/p/w500$poster',
+        score: average is num && average > 0 ? average.toStringAsFixed(1) : '',
+      );
+    } on Object catch (e) {
+      _posterLog('tmdb failed for "$cleaned": $e');
+      return null;
+    }
+  }
+
+  /// Douban combined search (weixin covers movies, series and anime in one
+  /// list) with the movie endpoint as fallback; both return
+  /// `items[].target`, and some builds nest the list under
+  /// `subjects.items`. Books, music and doulist cards from weixin are
+  /// skipped since only movie/tv subjects carry usable posters.
+  Future<({String pic, String score})?> _doubanRexxar(String cleaned) async {
+    for (final path in const ['/rexxar/api/v2/search/weixin', '/rexxar/api/v2/search/movie']) {
+      final hit = await _doubanRexxarAt(path, cleaned);
+      if (hit != null) return hit;
+    }
+    return null;
+  }
+
+  Future<({String pic, String score})?> _doubanRexxarAt(String path, String cleaned) async {
+    try {
+      final uri = Uri.https('m.douban.com', path, {
         'q': cleaned,
         'start': '0',
-        'count': '5',
+        'count': '10',
       });
       final fetched = await _transport('GET', uri, const {
         'User-Agent':
@@ -1472,14 +1554,23 @@ final class TvBoxClient {
         'Accept': 'application/json, text/plain, */*',
       }, null).timeout(const Duration(seconds: 6));
       if (fetched.status >= 400) {
-        _posterLog('douban rexxar HTTP ${fetched.status} for "$cleaned"');
+        _posterLog('douban rexxar $path HTTP ${fetched.status} for "$cleaned"');
         return null;
       }
       final root = flexMap(_tryDecodeJson(fetched.body));
+      final items = <Object?>[
+        ...flexList(root?['items']),
+        ...flexList(flexMap(root?['subjects'])?['items']),
+      ];
       Map<String, Object?>? best;
-      for (final raw in flexList(root?['items'])) {
-        final target = flexMap(flexMap(raw)?['target']);
-        if (target == null || flexStr(target['cover_url']).isEmpty) continue;
+      for (final raw in items) {
+        final item = flexMap(raw);
+        final target = flexMap(item?['target']);
+        if (target == null) continue;
+        final type = flexStr(item?['target_type']).toLowerCase();
+        if (type.isNotEmpty && type != 'movie' && type != 'tv') continue;
+        final cover = flexStr(target['cover_url']);
+        if (cover.isEmpty || cover.contains('movie_normal.png')) continue;
         best ??= target;
         if (flexStr(target['title']) == cleaned) {
           best = target;
@@ -1497,6 +1588,107 @@ final class TvBoxClient {
       _posterLog('douban rexxar failed for "$cleaned": $e');
       return null;
     }
+  }
+
+  /// Keyless anime / Asian drama poster source (Bangumi); its search API
+  /// asks for a descriptive User-Agent.
+  Future<({String pic, String score})?> _bangumiLookup(String cleaned) async {
+    try {
+      final uri = Uri.parse(
+        'https://api.bgm.tv/search/subject/${Uri.encodeComponent(cleaned)}?responseGroup=large&max_results=5',
+      );
+      final fetched = await _transport('GET', uri, const {
+        'User-Agent': 'SwipeFlow/6.2.1 (https://github.com/tudoukey/SwipeFlow)',
+        'Accept': 'application/json',
+      }, null).timeout(const Duration(seconds: 6));
+      if (fetched.status >= 400) {
+        _posterLog('bangumi HTTP ${fetched.status} for "$cleaned"');
+        return null;
+      }
+      final root = flexMap(_tryDecodeJson(fetched.body));
+      Map<String, Object?>? best;
+      for (final raw in flexList(root?['list'])) {
+        final entry = flexMap(raw);
+        if (entry == null) continue;
+        final images = flexMap(entry['images']);
+        final image = firstNonEmpty([
+          flexStr(images?['large']),
+          flexStr(images?['common']),
+          flexStr(images?['medium']),
+        ]);
+        if (image.isEmpty) continue;
+        best ??= entry;
+        if (flexStr(entry['name_cn']) == cleaned || flexStr(entry['name']) == cleaned) {
+          best = entry;
+          break;
+        }
+      }
+      if (best == null) return null;
+      final images = flexMap(best['images']);
+      final image = _httpsImageUrl(
+        firstNonEmpty([flexStr(images?['large']), flexStr(images?['common']), flexStr(images?['medium'])]),
+      );
+      if (image.isEmpty) return null;
+      final rating = flexMap(best['rating']);
+      final score = rating?['score'];
+      return (
+        pic: image,
+        score: score is num && score > 0 ? score.toStringAsFixed(1) : '',
+      );
+    } on Object catch (e) {
+      _posterLog('bangumi failed for "$cleaned": $e');
+      return null;
+    }
+  }
+
+  /// Keyless western series poster source (TVmaze).
+  Future<({String pic, String score})?> _tvmazeLookup(String cleaned) async {
+    try {
+      final uri = Uri.https('api.tvmaze.com', '/search/shows', {'q': cleaned});
+      final fetched = await _transport('GET', uri, const {
+        'User-Agent': 'SwipeFlow/6.2.1 (https://github.com/tudoukey/SwipeFlow)',
+        'Accept': 'application/json',
+      }, null).timeout(const Duration(seconds: 6));
+      if (fetched.status >= 400) {
+        _posterLog('tvmaze HTTP ${fetched.status} for "$cleaned"');
+        return null;
+      }
+      Map<String, Object?>? best;
+      for (final raw in flexList(_tryDecodeJson(fetched.body))) {
+        final show = flexMap(flexMap(raw)?['show']);
+        if (show == null) continue;
+        final image = flexMap(show['image']);
+        final url = firstNonEmpty([flexStr(image?['medium']), flexStr(image?['original'])]);
+        if (url.isEmpty) continue;
+        best ??= show;
+        if (flexStr(show['name']).toLowerCase() == cleaned.toLowerCase()) {
+          best = show;
+          break;
+        }
+      }
+      if (best == null) return null;
+      final image = flexMap(best['image']);
+      final pic = _httpsImageUrl(
+        firstNonEmpty([flexStr(image?['medium']), flexStr(image?['original'])]),
+      );
+      if (pic.isEmpty) return null;
+      final rating = flexMap(best['rating']);
+      final average = rating?['average'];
+      return (
+        pic: pic,
+        score: average is num && average > 0 ? average.toStringAsFixed(1) : '',
+      );
+    } on Object catch (e) {
+      _posterLog('tvmaze failed for "$cleaned": $e');
+      return null;
+    }
+  }
+
+  String _httpsImageUrl(String url) {
+    final value = url.trim();
+    if (value.startsWith('//')) return 'https:$value';
+    if (value.toLowerCase().startsWith('http://')) return 'https://${value.substring(7)}';
+    return value;
   }
 
   Future<({String pic, String score})?> _doubanSuggest(String cleaned) async {
@@ -1566,13 +1758,24 @@ final class TvBoxClient {
       if (best == null) return null;
       final sc = best['sc'];
       return (
-        pic: flexStr(best['img']),
+        pic: _maoyanCoverUrl(flexStr(best['img'])),
         score: sc is num && sc > 0 ? sc.toStringAsFixed(1) : '',
       );
     } on Object catch (e) {
       _posterLog('maoyan failed for "$cleaned": $e');
       return null;
     }
+  }
+
+  /// Normalizes a Maoyan poster: the search endpoint sometimes answers
+  /// with a `w.h` placeholder path over http; drop that placeholder
+  /// segment and use https so the image loads on Android.
+  String _maoyanCoverUrl(String url) {
+    var value = url.trim();
+    if (value.startsWith('//')) value = 'https:$value';
+    value = value.replaceFirst(RegExp(r'^http://', caseSensitive: false), 'https://');
+    value = value.replaceFirst(RegExp(r'/w\.h/'), '/');
+    return value;
   }
 
   /// Normalizes a Douban cover to the stable img9 m_ratio_poster

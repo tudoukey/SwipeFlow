@@ -59,8 +59,12 @@ void main() {
     final material = tester.widget<Material>(
       find.ancestor(of: find.byKey(const ValueKey('one')), matching: find.byType(Material)).first,
     );
-    expect(material.color, scheme.surfaceContainerHighest);
-    expect((material.shape! as RoundedRectangleBorder).borderRadius, BorderRadius.circular(8));
+    expect(material.color, isNull);
+    final glass = tester.widget<GlassSurface>(
+      find.ancestor(of: find.byKey(const ValueKey('one')), matching: find.byType(GlassSurface)).first,
+    );
+    expect(glass.tint, scheme.surfaceContainerHighest);
+    expect(glass.radius, AppRadii.menuRadius);
 
     await tester.tap(find.text('关于'));
     await tester.pumpAndSettle();

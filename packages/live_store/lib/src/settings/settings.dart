@@ -135,6 +135,10 @@ abstract final class Settings {
   /// 3.x's Twitch language filter (Chinese and Korean streams only).
   static const List<String> twitchLegacyLanguages = _AppSettings.twitchLegacyLanguages;
 
+  /// Optional TMDB API key for TVBox poster scraping; empty uses only the
+  /// free keyless sources.
+  static const StringSetting tmdbApiKey = _AppSettings.tmdbApiKey;
+
   // ---- favorite (favorite_room_controller.dart:16-24) ----
   /// Platforms shown on the home tabs, in order.
   static const StringListSetting hotAreasList = _AppSettings.hotAreasList;

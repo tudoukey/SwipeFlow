@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:live_ui/src/icons/app_icons.dart';
 import 'package:live_ui/src/scope.dart';
@@ -91,19 +92,44 @@ Future<T?> showAdaptivePanel<T>(
     transitionDuration: const Duration(milliseconds: 250),
     pageBuilder: (dialogContext, _, _) {
       final width = math.min(sidePanelWidth, MediaQuery.sizeOf(dialogContext).width);
-      final scheme = Theme.of(dialogContext).colorScheme;
+      final theme = Theme.of(dialogContext);
+      final scheme = theme.colorScheme;
+      final dark = theme.brightness == Brightness.dark;
+      final edge = BorderSide(
+        color: dark ? Colors.white.withValues(alpha: 0.14) : scheme.outlineVariant.withValues(alpha: 0.55),
+        width: 0.8,
+      );
       return Align(
         alignment: AlignmentDirectional.centerEnd,
         child: SizedBox(
           key: const ValueKey('side-panel'),
           width: width,
           height: double.infinity,
-          child: Material(
-            color: scheme.surface,
-            elevation: 2,
-            shape: const RoundedRectangleBorder(borderRadius: AppRadii.panelSide),
-            clipBehavior: Clip.antiAlias,
-            child: SafeArea(left: false, child: Builder(builder: builder)),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: AppRadii.panelSide,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: dark ? 0.30 : 0.10),
+                  blurRadius: 28,
+                  offset: const Offset(-6, 0),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: AppRadii.panelSide,
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                child: Material(
+                  color: scheme.surfaceContainerHigh.withValues(alpha: dark ? 0.90 : 0.93),
+                  elevation: 0,
+                  surfaceTintColor: Colors.transparent,
+                  shape: RoundedRectangleBorder(borderRadius: AppRadii.panelSide, side: edge),
+                  clipBehavior: Clip.antiAlias,
+                  child: SafeArea(left: false, child: Builder(builder: builder)),
+                ),
+              ),
+            ),
           ),
         ),
       );

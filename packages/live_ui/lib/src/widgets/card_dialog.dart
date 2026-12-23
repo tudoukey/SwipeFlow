@@ -1,4 +1,5 @@
 import 'package:live_ui/src/theme/live_colors.dart';
+import 'package:live_ui/src/theme/metrics.dart';
 import 'package:live_ui/src/theme/text_styles.dart';
 import 'package:live_ui/src/widgets/app_dialog.dart';
 import 'package:material_ui/material_ui.dart';
@@ -88,9 +89,9 @@ class CardDialog extends StatelessWidget {
       key: action.key,
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(0, 40),
-        backgroundColor: scheme.surface,
+        backgroundColor: scheme.surface.withValues(alpha: 0.56),
         foregroundColor: action.danger ? scheme.error : scheme.primary,
-        side: BorderSide(color: scheme.outlineVariant),
+        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.75)),
         shape: const StadiumBorder(),
         textStyle: styles.t14.emphasis,
       ),
@@ -143,7 +144,11 @@ class CardDialog extends StatelessWidget {
               key: const ValueKey('card-dialog-body'),
               margin: const EdgeInsets.only(top: 14),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(color: scheme.surface, borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(
+                color: scheme.surface.withValues(alpha: 0.58),
+                borderRadius: BorderRadius.circular(AppRadii.listRow.topLeft.x),
+                border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.55), width: 0.8),
+              ),
               child: Text(body, style: styles.t14.copyWith(color: scheme.onSurface, height: 1.45)),
             ),
           for (final (index, row) in actions.indexed)

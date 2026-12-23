@@ -268,16 +268,19 @@ void main() {
     });
 
     for (final dark in [false, true]) {
-      testWidgets('the ${dark ? 'dark' : 'light'} theme: the high container, 24-point corners', (tester) async {
+      testWidgets('the ${dark ? 'dark' : 'light'} theme: glass at 28-point corners', (tester) async {
         await _page(tester, dark: dark, (context) {
           unawaited(showAppConfirmDialog(context: context, message: '确定？', confirmLabel: '保存'));
         });
         final theme = dark ? const LiveTheme().dark : const LiveTheme().light;
-        final material = tester.widget<Material>(
-          find.descendant(of: find.byType(Dialog), matching: find.byType(Material)).first,
+        final dialog = tester.widget<Dialog>(find.byType(Dialog));
+        expect(dialog.backgroundColor, Colors.transparent);
+        expect((theme.dialogTheme.shape! as RoundedRectangleBorder).borderRadius, AppRadii.dialog);
+        final glass = tester.widget<GlassSurface>(
+          find.descendant(of: find.byType(Dialog), matching: find.byType(GlassSurface)).first,
         );
-        expect(material.color, theme.colorScheme.surfaceContainerHigh);
-        expect((material.shape! as RoundedRectangleBorder).borderRadius, BorderRadius.circular(24));
+        expect(glass.tint, theme.colorScheme.surfaceContainerHigh);
+        expect(glass.radius, AppRadii.dialogRadius);
       });
     }
   });
@@ -352,7 +355,14 @@ void main() {
       final material = tester.widget<Material>(
         find.descendant(of: find.byType(SnackBar), matching: find.byType(Material)).first,
       );
-      expect((material.shape! as RoundedRectangleBorder).borderRadius, BorderRadius.circular(8));
+      expect(material.color, Colors.transparent);
+      expect(
+        tester.widget<GlassSurface>(
+          find.descendant(of: find.byType(SnackBar), matching: find.byType(GlassSurface)).first,
+        ).radius,
+        AppRadii.toastRadius,
+      );
+      expect((material.shape! as RoundedRectangleBorder).borderRadius, AppRadii.toast);
       // Gone after 3 s.
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
@@ -482,13 +492,17 @@ void main() {
     });
 
     for (final dark in [false, true]) {
-      testWidgets('the ${dark ? 'dark' : 'light'} theme: the inverse colours', (tester) async {
+      testWidgets('the ${dark ? 'dark' : 'light'} theme: the glass carries the inverse colours', (tester) async {
         await _page(tester, dark: dark, (context) => showAppToast(context, const AppToast('已复制')));
         final theme = dark ? const LiveTheme().dark : const LiveTheme().light;
         final material = tester.widget<Material>(
           find.descendant(of: find.byType(SnackBar), matching: find.byType(Material)).first,
         );
-        expect(material.color, theme.colorScheme.inverseSurface);
+        expect(material.color, Colors.transparent);
+        final glass = tester.widget<GlassSurface>(
+          find.descendant(of: find.byType(SnackBar), matching: find.byType(GlassSurface)).first,
+        );
+        expect(glass.tint, theme.colorScheme.inverseSurface);
         expect(
           tester.renderObject<RenderParagraph>(find.text('已复制')).text.style!.color,
           theme.colorScheme.onInverseSurface,

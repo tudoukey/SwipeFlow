@@ -37,6 +37,15 @@ void _addVideoSettings(_Catalog c) {
       keywords: ['YouTube', '油管', 'youtube', 'vod'],
       when: _android,
     )
+    ..add(
+      'tmdb_api_key',
+      'settings_tmdb_api_key',
+      (context, entry) => TmdbApiKeyTile(entry: entry),
+      desc: 'settings_tmdb_api_key_desc',
+      settings: [Settings.tmdbApiKey],
+      keywords: ['TVBox', 'TMDB', '海报', 'poster', 'api key', '刮削', '影视'],
+      when: _android,
+    )
     ..link(
       'playback_hud',
       'playback_hud_title',

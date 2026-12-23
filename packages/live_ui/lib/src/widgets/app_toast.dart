@@ -1,6 +1,8 @@
 import 'package:live_ui/src/icons/app_icons.dart';
 import 'package:live_ui/src/scope.dart';
 import 'package:live_ui/src/theme/live_colors.dart';
+import 'package:live_ui/src/theme/metrics.dart';
+import 'package:live_ui/src/widgets/glass.dart';
 import 'package:material_ui/material_ui.dart';
 
 // The one toast of the app (docs/A-界面设计/A02-组件/A02.2-弹窗组件 c11–c13; 3.x ToastUtil and
@@ -76,7 +78,10 @@ final class AppToast {
       behavior: SnackBarBehavior.floating,
       duration: persistent ? const Duration(days: 1) : (longer ? accessibleActionDuration : duration),
       persist: persistent,
-      padding: EdgeInsetsDirectional.only(start: 16, end: actionLabel != null || close ? 4 : 16),
+      elevation: 0,
+      backgroundColor: Colors.transparent,
+      padding: EdgeInsets.zero,
+      shape: const RoundedRectangleBorder(borderRadius: AppRadii.toast),
       content: _AppToastContent(toast: this, close: close),
     );
   }
@@ -96,38 +101,46 @@ class _AppToastContent extends StatelessWidget {
     final scheme = theme.colorScheme;
     final text = theme.textTheme.bodyLarge?.copyWith(color: scheme.onInverseSurface, height: 1.4);
     final action = toast.actionLabel;
-    return Row(
-      children: [
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            child: Text(toast.message, maxLines: 2, overflow: TextOverflow.ellipsis, style: text),
-          ),
-        ),
-        if (action != null)
-          TextButton(
-            key: const ValueKey('app-toast-action'),
-            style: TextButton.styleFrom(
-              foregroundColor: scheme.inversePrimary,
-              textStyle: text?.emphasis,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+    return GlassSurface(
+      radius: AppRadii.toastRadius,
+      tint: scheme.inverseSurface,
+      opacity: 0.90,
+      child: Padding(
+        padding: EdgeInsetsDirectional.only(start: 16, end: action != null || close ? 4 : 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Text(toast.message, maxLines: 2, overflow: TextOverflow.ellipsis, style: text),
+              ),
             ),
-            onPressed: () {
-              ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar(reason: SnackBarClosedReason.action);
-              toast.onAction?.call();
-            },
-            child: Text(action),
-          ),
-        if (close)
-          IconButton(
-            key: const ValueKey('app-toast-close'),
-            tooltip: LiveUiScope.of(context).strings.close,
-            color: scheme.onInverseSurface,
-            icon: const Icon(AppIcons.close, size: 22),
-            onPressed: () =>
-                ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar(reason: SnackBarClosedReason.dismiss),
-          ),
-      ],
+            if (action != null)
+              TextButton(
+                key: const ValueKey('app-toast-action'),
+                style: TextButton.styleFrom(
+                  foregroundColor: scheme.inversePrimary,
+                  textStyle: text?.emphasis,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                onPressed: () {
+                  ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar(reason: SnackBarClosedReason.action);
+                  toast.onAction?.call();
+                },
+                child: Text(action),
+              ),
+            if (close)
+              IconButton(
+                key: const ValueKey('app-toast-close'),
+                tooltip: LiveUiScope.of(context).strings.close,
+                color: scheme.onInverseSurface,
+                icon: const Icon(AppIcons.close, size: 22),
+                onPressed: () =>
+                    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar(reason: SnackBarClosedReason.dismiss),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -8,6 +8,7 @@ import 'package:live_ui/src/theme/live_colors.dart';
 import 'package:live_ui/src/theme/metrics.dart';
 import 'package:live_ui/src/widgets/dialog_buttons_theme.dart';
 import 'package:live_ui/src/widgets/dialog_keys.dart';
+import 'package:live_ui/src/widgets/glass.dart';
 import 'package:material_ui/material_ui.dart';
 
 // The one dialog of the app (docs/A-界面设计/A02-组件/A02.2-弹窗组件 c5–c9, c14; UI_PLAN §7):
@@ -186,82 +187,93 @@ class AppDialog extends StatelessWidget {
           canPop: !busy,
           child: Dialog(
             insetPadding: const EdgeInsets.all(appDialogMargin),
-            clipBehavior: Clip.antiAlias,
+            clipBehavior: Clip.none,
+            backgroundColor: Colors.transparent,
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
             child: SizedBox(
               width: maxWidth,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  var compact = false;
-                  if (allowShortViewportScroll && scrollable && hasBody && constraints.hasBoundedHeight) {
-                    final scaler = MediaQuery.textScalerOf(context);
-                    var headerHeight = 0.0;
-                    if (title != null) {
-                      final painter = TextPainter(
-                        text: TextSpan(text: title, style: DefaultTextStyle.of(context).style.merge(titleStyle)),
-                        textDirection: Directionality.of(context),
-                        textScaler: scaler,
-                        locale: Localizations.maybeLocaleOf(context),
-                      )..layout(maxWidth: math.max(1, constraints.maxWidth - 48 - (icon == null ? 0 : 36)));
-                      headerHeight = 24 + math.max(painter.height, icon == null ? 0 : 24);
-                      painter.dispose();
-                    }
-                    final bodyStyle = theme.textTheme.bodyLarge;
-                    final minimumBody =
-                        math.max(
+              child: GlassSurface(
+                radius: AppRadii.dialogRadius,
+                tint: scheme.surfaceContainerHigh,
+                opacity: theme.brightness == Brightness.dark ? 0.90 : 0.88,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      var compact = false;
+                      if (allowShortViewportScroll && scrollable && hasBody && constraints.hasBoundedHeight) {
+                        final scaler = MediaQuery.textScalerOf(context);
+                        var headerHeight = 0.0;
+                        if (title != null) {
+                          final painter = TextPainter(
+                            text: TextSpan(text: title, style: DefaultTextStyle.of(context).style.merge(titleStyle)),
+                            textDirection: Directionality.of(context),
+                            textScaler: scaler,
+                            locale: Localizations.maybeLocaleOf(context),
+                          )..layout(maxWidth: math.max(1, constraints.maxWidth - 48 - (icon == null ? 0 : 36)));
+                          headerHeight = 24 + math.max(painter.height, icon == null ? 0 : 24);
+                          painter.dispose();
+                        }
+                        final bodyStyle = theme.textTheme.bodyLarge;
+                        final minimumBody =
+                            math.max(
+                              kMinInteractiveDimension,
+                              2 * scaler.scale(bodyStyle?.fontSize ?? 16) * (bodyStyle?.height ?? 1.5),
+                            ) +
+                            top;
+                        final labelStyle = theme.textTheme.labelLarge?.copyWith(
+                          fontSize: theme.textTheme.bodyLarge?.fontSize,
+                        );
+                        final actionHeight = math.max(
                           kMinInteractiveDimension,
-                          2 * scaler.scale(bodyStyle?.fontSize ?? 16) * (bodyStyle?.height ?? 1.5),
-                        ) +
-                        top;
-                    final labelStyle = theme.textTheme.labelLarge?.copyWith(
-                      fontSize: theme.textTheme.bodyLarge?.fontSize,
-                    );
-                    final actionHeight = math.max(
-                      kMinInteractiveDimension,
-                      scaler.scale(labelStyle?.fontSize ?? 14) * (labelStyle?.height ?? 1.5) + 16,
-                    );
-                    var actionWidth = math.max(0, actions.length - 1) * 8.0;
-                    var labelsKnown = leading == null;
-                    for (final action in actions) {
-                      final child = action is ButtonStyleButton ? action.child : null;
-                      final label = child is _ActionLabel
-                          ? child.label
-                          : action is DialogCancelButton
-                          ? action.label ?? LiveUiScope.of(context).strings.cancel
-                          : child is Text
-                          ? child.data
-                          : null;
-                      if (label == null) {
-                        labelsKnown = false;
-                        break;
+                          scaler.scale(labelStyle?.fontSize ?? 14) * (labelStyle?.height ?? 1.5) + 16,
+                        );
+                        var actionWidth = math.max(0, actions.length - 1) * 8.0;
+                        var labelsKnown = leading == null;
+                        for (final action in actions) {
+                          final child = action is ButtonStyleButton ? action.child : null;
+                          final label = child is _ActionLabel
+                              ? child.label
+                              : action is DialogCancelButton
+                              ? action.label ?? LiveUiScope.of(context).strings.cancel
+                              : child is Text
+                              ? child.data
+                              : null;
+                          if (label == null) {
+                            labelsKnown = false;
+                            break;
+                          }
+                          final painter = TextPainter(
+                            text: TextSpan(text: label, style: DefaultTextStyle.of(context).style.merge(labelStyle)),
+                            textDirection: Directionality.of(context),
+                            textScaler: scaler,
+                            locale: Localizations.maybeLocaleOf(context),
+                          )..layout();
+                          actionWidth += math.max(kMinInteractiveDimension, painter.width + 48);
+                          if (action is DialogActionButton && action.busy) actionWidth += 22;
+                          painter.dispose();
+                        }
+                        // OverflowBar stacks all actions when their labelled touch
+                        // targets do not fit. Unknown custom actions reserve rows.
+                        final rows = labelsKnown && actionWidth <= constraints.maxWidth - 32
+                            ? 1
+                            : math.max(1, actions.length);
+                        final actionBudget = actions.isEmpty && leading == null
+                            ? 24.0
+                            : 36 + rows * actionHeight + math.max(0, rows - 1) * 8;
+                        compact = constraints.maxHeight < headerHeight + minimumBody + actionBudget;
                       }
-                      final painter = TextPainter(
-                        text: TextSpan(text: label, style: DefaultTextStyle.of(context).style.merge(labelStyle)),
-                        textDirection: Directionality.of(context),
-                        textScaler: scaler,
-                        locale: Localizations.maybeLocaleOf(context),
-                      )..layout();
-                      actionWidth += math.max(kMinInteractiveDimension, painter.width + 48);
-                      if (action is DialogActionButton && action.busy) actionWidth += 22;
-                      painter.dispose();
-                    }
-                    // OverflowBar stacks all actions when their labelled touch
-                    // targets do not fit. Unknown custom actions reserve rows.
-                    final rows = labelsKnown && actionWidth <= constraints.maxWidth - 32
-                        ? 1
-                        : math.max(1, actions.length);
-                    final actionBudget = actions.isEmpty && leading == null
-                        ? 24.0
-                        : 36 + rows * actionHeight + math.max(0, rows - 1) * 8;
-                    compact = constraints.maxHeight < headerHeight + minimumBody + actionBudget;
-                  }
-                  return _DialogSections(
-                    heading: heading,
-                    body: hasBody ? paddedBody : null,
-                    buttons: buttons,
-                    compact: compact,
-                    scrollable: scrollable,
-                  );
-                },
+                      return _DialogSections(
+                        heading: heading,
+                        body: hasBody ? paddedBody : null,
+                        buttons: buttons,
+                        compact: compact,
+                        scrollable: scrollable,
+                      );
+                    },
+                  ),
+                ),
               ),
             ),
           ),

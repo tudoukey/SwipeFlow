@@ -42,25 +42,24 @@ Future<void> _pump(WidgetTester tester, {LiveFontSizes sizes = const LiveFontSiz
 }
 
 void main() {
-  test('the theme takes its corners from AppRadii, with the values it had', () {
+  test('the theme takes its corners from AppRadii, with the glass values', () {
     final theme = const LiveTheme(primaryColor: LiveTheme.brandBlue).light;
-    RoundedRectangleBorder rounded(double radius) =>
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius));
-    expect(theme.dialogTheme.shape, rounded(24));
-    expect(theme.cardTheme.shape, rounded(16));
-    expect(theme.listTileTheme.shape, rounded(12));
-    expect(theme.snackBarTheme.shape, rounded(8));
-    expect(theme.chipTheme.shape, rounded(8));
+    BorderRadius corners(ShapeBorder? shape) => (shape! as RoundedRectangleBorder).borderRadius;
+    expect(corners(theme.dialogTheme.shape), BorderRadius.circular(28));
+    expect(corners(theme.cardTheme.shape), BorderRadius.circular(20));
+    expect(corners(theme.listTileTheme.shape), BorderRadius.circular(12));
+    expect(corners(theme.snackBarTheme.shape), BorderRadius.circular(24));
+    expect(corners(theme.chipTheme.shape), BorderRadius.circular(18));
     expect(
-      theme.bottomSheetTheme.shape,
-      const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      corners(theme.bottomSheetTheme.shape),
+      const BorderRadius.vertical(top: Radius.circular(28)),
     );
-    expect(theme.elevatedButtonTheme.style!.shape!.resolve({}), rounded(12));
-    expect(theme.textButtonTheme.style!.shape!.resolve({}), rounded(8));
-    expect((theme.inputDecorationTheme.border! as OutlineInputBorder).borderRadius, BorderRadius.circular(12));
-    expect(theme.tabBarTheme.splashBorderRadius, BorderRadius.circular(8));
-    expect(AppRadii.menu, BorderRadius.circular(8));
-    expect(AppRadii.panelSide, const BorderRadius.horizontal(left: Radius.circular(16)));
+    expect(theme.elevatedButtonTheme.style!.shape!.resolve({}), const StadiumBorder());
+    expect(theme.textButtonTheme.style!.shape!.resolve({}), const StadiumBorder());
+    expect((theme.inputDecorationTheme.border! as OutlineInputBorder).borderRadius, BorderRadius.circular(16));
+    expect(theme.tabBarTheme.splashBorderRadius, BorderRadius.circular(20));
+    expect(AppRadii.menu, BorderRadius.circular(20));
+    expect(AppRadii.panelSide, const BorderRadius.horizontal(left: Radius.circular(24)));
   });
 
   test('durations: 100, 150, 200 and 300 ms; a small menu closes faster than it opens', () {

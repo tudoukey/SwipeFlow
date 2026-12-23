@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:live_ui/src/theme/metrics.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Liquid glass (A01.5): a pane of frosted, tinted glass with a light rim,
@@ -9,9 +10,23 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// Without [blur] (a phone with little memory, A01.5 c4) the pane is the
 /// same tint, more opaque, and nothing behind it is blurred.
+///
+/// The look follows Pickle's liquid glass: a clear white-tinted top edge in
+/// the light theme, a soft dark pane in the dark theme, a thin highlight
+/// rim and two soft diffuse shadows. Use [GlassPane] instead on cards or
+/// list rows where many panes share a screen: it paints the same material
+/// without a live [BackdropFilter].
 class GlassSurface extends StatelessWidget {
   /// Creates the pane.
-  const new({required this.child, this.radius = GlassMetrics.barRadius, this.blur = true, super.key});
+  const new({
+    required this.child,
+    this.radius = GlassMetrics.barRadius,
+    this.blur = true,
+    this.tint,
+    this.opacity,
+    this.shadow = true,
+    super.key,
+  });
 
   /// What sits on the glass.
   final Widget child;
@@ -22,12 +37,34 @@ class GlassSurface extends StatelessWidget {
   /// Whether what is behind is blurred.
   final bool blur;
 
+  /// The pane's colour; defaults to the scheme's `surfaceContainer`.
+  final Color? tint;
+
+  /// How opaque the tint is, 0 to 1 (top edge 0.05 lighter, bottom edge
+  /// [opacity]); null keeps the theme's translucent glass.
+  final double? opacity;
+
+  /// Whether the pane casts its soft diffuse shadow.
+  final bool shadow;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final shape = BorderRadius.circular(radius);
-    final tint = scheme.surfaceContainer;
+    final base = tint ?? scheme.surfaceContainer;
+    final topAlpha = opacity != null
+        ? math.max(0.0, math.min(1.0, opacity! - 0.05))
+        : (dark ? 0.48 : 0.60);
+    final bottomAlpha = opacity != null
+        ? math.max(0.0, math.min(1.0, opacity!))
+        : (dark ? 0.66 : 0.76);
+    final topColor = blur
+        ? (dark
+              ? base.withValues(alpha: topAlpha)
+              : Color.alphaBlend(Colors.white.withValues(alpha: 0.42), base).withValues(alpha: topAlpha))
+        : base.withValues(alpha: 0.94);
+    final bottomColor = blur ? base.withValues(alpha: bottomAlpha) : base.withValues(alpha: 0.97);
     final pane = DecoratedBox(
       key: const ValueKey('glass-pane'),
       decoration: BoxDecoration(
@@ -36,9 +73,7 @@ class GlassSurface extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: blur
-              ? [tint.withValues(alpha: dark ? 0.50 : 0.58), tint.withValues(alpha: dark ? 0.66 : 0.74)]
-              : [tint.withValues(alpha: 0.92), tint.withValues(alpha: 0.96)],
+          colors: [topColor, bottomColor],
         ),
       ),
       child: CustomPaint(
@@ -47,16 +82,24 @@ class GlassSurface extends StatelessWidget {
       ),
     );
     return DecoratedBox(
-      // The shadow only floating layers have (§9.3), soft and close.
+      // The shadow only floating layers have (§9.3): soft, diffuse and
+      // close, so the pane reads as lifted glass rather than a hard card.
       decoration: BoxDecoration(
         borderRadius: shape,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? 0.32 : 0.12),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
-          ),
-        ],
+        boxShadow: shadow
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: dark ? 0.30 : 0.10),
+                  blurRadius: 28,
+                  offset: const Offset(0, 10),
+                ),
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: dark ? 0.16 : 0.05),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ]
+            : null,
       ),
       child: ClipRRect(
         borderRadius: shape,
@@ -69,6 +112,91 @@ class GlassSurface extends StatelessWidget {
             : pane,
       ),
     );
+  }
+}
+
+/// A light-weight pane of liquid glass for cards, groups and list rows:
+/// the same translucent gradient, thin highlight rim, soft shadow and
+/// generous corners as [GlassSurface], without a [BackdropFilter]. Safe to
+/// repeat across long scrolling lists, where a live blur per item would
+/// drop frames.
+class GlassPane extends StatelessWidget {
+  /// Creates the pane.
+  const new({
+    required this.child,
+    this.radius = AppRadii.cardRadius,
+    this.padding,
+    this.margin,
+    this.tint,
+    this.elevated = true,
+    super.key,
+  });
+
+  /// What sits on the glass.
+  final Widget child;
+
+  /// The corners' radius.
+  final double radius;
+
+  /// Space between the pane's edge and [child].
+  final EdgeInsetsGeometry? padding;
+
+  /// Space around the pane.
+  final EdgeInsetsGeometry? margin;
+
+  /// The pane's colour; defaults to the scheme's `surfaceContainer`.
+  final Color? tint;
+
+  /// Whether the pane casts the soft diffuse shadow.
+  final bool elevated;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final base = tint ?? scheme.surfaceContainer;
+    final shape = BorderRadius.circular(radius);
+    final top = dark
+        ? base.withValues(alpha: 0.62)
+        : Color.alphaBlend(Colors.white.withValues(alpha: 0.45), base).withValues(alpha: 0.76);
+    final bottom = dark ? base.withValues(alpha: 0.78) : base.withValues(alpha: 0.70);
+    final content = padding == null ? child : Padding(padding: padding!, child: child);
+    final pane = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: shape,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [top, bottom],
+        ),
+      ),
+      child: CustomPaint(
+        foregroundPainter: _GlassRimPainter(radius: radius, dark: dark),
+        child: content,
+      ),
+    );
+    final shadowed = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: shape,
+        boxShadow: elevated
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: dark ? 0.26 : 0.07),
+                  blurRadius: 22,
+                  offset: const Offset(0, 8),
+                ),
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: dark ? 0.14 : 0.04),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ]
+            : null,
+      ),
+      child: ClipRRect(borderRadius: shape, child: pane),
+    );
+    return margin == null ? shadowed : Padding(padding: margin!, child: shadowed);
   }
 }
 
@@ -121,7 +249,8 @@ abstract final class GlassMetrics {
 
 /// The light rim of [GlassSurface]: brighter along the top-left edge,
 /// fading out, and a faint return along the bottom-right, the highlight a
-/// curved edge catches.
+/// curved edge catches. A hairline dark/light ring underneath defines the
+/// pane on light or dark pages.
 class _GlassRimPainter extends CustomPainter {
   new({required this.radius, required this.dark});
 
@@ -132,20 +261,28 @@ class _GlassRimPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     final rim = RRect.fromRectAndRadius(rect.deflate(0.5), Radius.circular(radius));
+    // A faint defined edge, so clear glass still reads on a white page.
+    canvas.drawRRect(
+      rim,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = (dark ? Colors.white : Colors.black).withValues(alpha: dark ? 0.10 : 0.06),
+    );
     const light = Colors.white;
     final paint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
+      ..strokeWidth = 1.1
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          light.withValues(alpha: dark ? 0.30 : 0.75),
+          light.withValues(alpha: dark ? 0.34 : 0.82),
+          light.withValues(alpha: dark ? 0.04 : 0.12),
           light.withValues(alpha: 0),
-          light.withValues(alpha: 0),
-          light.withValues(alpha: dark ? 0.12 : 0.35),
+          light.withValues(alpha: dark ? 0.14 : 0.42),
         ],
-        stops: const [0, 0.42, 0.62, 1],
+        stops: const [0, 0.40, 0.62, 1],
       ).createShader(rect);
     canvas.drawRRect(rim, paint);
     // A soft sheen inside the top edge.
@@ -154,7 +291,7 @@ class _GlassRimPainter extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.center,
         colors: [
-          light.withValues(alpha: dark ? 0.06 : 0.18),
+          light.withValues(alpha: dark ? 0.08 : 0.22),
           light.withValues(alpha: 0),
         ],
       ).createShader(rect);

@@ -10,35 +10,46 @@ import 'package:flutter/painting.dart';
 /// default 20) and are not here; badges, swatches and other small marks keep
 /// their own radius next to their size.
 abstract final class AppRadii {
-  /// Cards other than room cards, setting groups, framed blocks (16).
-  static const BorderRadius card = BorderRadius.all(Radius.circular(16));
+  /// Cards other than room cards, setting groups, framed blocks (20).
+  static const double cardRadius = 20;
+  static const BorderRadius card = BorderRadius.all(Radius.circular(cardRadius));
 
-  /// Filled, outlined and elevated buttons, and other button-like blocks (12).
-  static const BorderRadius button = BorderRadius.all(Radius.circular(12));
+  /// Filled, outlined and elevated buttons, and other button-like blocks (20).
+  static const BorderRadius button = BorderRadius.all(Radius.circular(20));
 
-  /// Text buttons (8, 3.x `TextButton`).
-  static const BorderRadius textButton = BorderRadius.all(Radius.circular(8));
+  /// Text buttons and small button-like targets (16).
+  static const BorderRadius textButton = BorderRadius.all(Radius.circular(16));
 
   /// List and settings rows (12).
   static const BorderRadius listRow = BorderRadius.all(Radius.circular(12));
 
-  /// Text fields (12).
-  static const BorderRadius input = BorderRadius.all(Radius.circular(12));
+  /// Text fields (16).
+  static const double inputRadius = 16;
+  static const BorderRadius input = BorderRadius.all(Radius.circular(inputRadius));
 
-  /// Dialogs (24).
-  static const BorderRadius dialog = BorderRadius.all(Radius.circular(24));
+  /// Dialogs (28).
+  static const double dialogRadius = 28;
+  static const BorderRadius dialog = BorderRadius.all(Radius.circular(dialogRadius));
 
-  /// Small menus beside their button, toasts and a tab's highlight (8).
-  static const BorderRadius menu = BorderRadius.all(Radius.circular(8));
+  /// Small menus beside their button and a tab's highlight (20).
+  static const double menuRadius = 20;
+  static const BorderRadius menu = BorderRadius.all(Radius.circular(menuRadius));
 
-  /// Chips (8).
-  static const BorderRadius chip = BorderRadius.all(Radius.circular(8));
+  /// Chips (18: a capsule at the 36-point chip height).
+  static const double chipRadius = 18;
+  static const BorderRadius chip = BorderRadius.all(Radius.circular(chipRadius));
 
-  /// The top corners of a panel from the bottom (16).
-  static const BorderRadius panelTop = BorderRadius.vertical(top: Radius.circular(16));
+  /// Toasts (24).
+  static const double toastRadius = 24;
+  static const BorderRadius toast = BorderRadius.all(Radius.circular(toastRadius));
 
-  /// The start corners of a panel from the side (16).
-  static const BorderRadius panelSide = BorderRadius.horizontal(left: Radius.circular(16));
+  /// The top corners of a panel from the bottom (28).
+  static const double panelTopRadius = 28;
+  static const BorderRadius panelTop = BorderRadius.vertical(top: Radius.circular(panelTopRadius));
+
+  /// The start corners of a panel from the side (24).
+  static const double panelSideRadius = 24;
+  static const BorderRadius panelSide = BorderRadius.horizontal(left: Radius.circular(panelSideRadius));
 }
 
 /// How long animations take (UI.md §8.6): instant feedback 100–150 ms, a

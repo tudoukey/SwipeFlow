@@ -268,6 +268,14 @@ final class LiveTheme {
       primaryTextTheme: textTheme,
     );
     final colors = base.colorScheme;
+    // Liquid glass edge: a thin soft white rim in the dark theme and a
+    // soft outline in the light theme, so dialogs, sheets, menus and cards
+    // read as one material with the glass panes.
+    final glassEdge = BorderSide(
+      color: isDark ? Colors.white.withValues(alpha: 0.14) : colors.outlineVariant.withValues(alpha: 0.55),
+      width: 0.8,
+    );
+    const buttonShape = StadiumBorder();
     return base.copyWith(
       splashFactory: NoSplash.splashFactory,
       // 3.x's main.dart (:162-169) replaced MyTheme's app bar theme (flat,
@@ -290,9 +298,15 @@ final class LiveTheme {
         overlayColor: _TabOverlay(colors.onSurface),
       ),
       chipTheme: appChipTheme(colors, textTheme),
-      filledButtonTheme: FilledButtonThemeData(style: ButtonStyle(side: FocusFrame(colors.primary))),
+      filledButtonTheme: FilledButtonThemeData(
+        style: ButtonStyle(
+          shape: const WidgetStatePropertyAll<OutlinedBorder>(buttonShape),
+          side: FocusFrame(colors.primary),
+        ),
+      ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: ButtonStyle(
+          shape: const WidgetStatePropertyAll<OutlinedBorder>(buttonShape),
           side: FocusFrame(
             colors.primary,
             outline: colors.outline,
@@ -301,24 +315,26 @@ final class LiveTheme {
         ),
       ),
       iconButtonTheme: IconButtonThemeData(style: ButtonStyle(side: FocusFrame(colors.primary))),
-      cardTheme: const CardThemeData(
+      cardTheme: CardThemeData(
         elevation: 0,
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: AppRadii.card),
+        color: colors.surfaceContainerLow.withValues(alpha: isDark ? 0.78 : 0.84),
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: AppRadii.card, side: glassEdge),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
           textStyle: textTheme.labelLarge?.copyWith(fontWeight: semiBold),
-          shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
+          shape: buttonShape,
         ).copyWith(side: FocusFrame(colors.primary)),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           textStyle: textTheme.labelLarge?.copyWith(fontWeight: semiBold),
-          shape: const RoundedRectangleBorder(borderRadius: AppRadii.textButton),
+          shape: buttonShape,
         ).copyWith(side: FocusFrame(colors.primary)),
       ),
       // The list row (U.1c c16): one row for lists, panels and settings;
@@ -341,43 +357,68 @@ final class LiveTheme {
       ),
       inputDecorationTheme: InputDecorationThemeData(
         filled: true,
-        fillColor: colors.surfaceContainerLow,
+        fillColor: colors.surfaceContainerLow.withValues(alpha: isDark ? 0.72 : 0.80),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         labelStyle: textTheme.bodyMedium,
         hintStyle: textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant.withValues(alpha: 0.6)),
-        border: const OutlineInputBorder(borderRadius: AppRadii.input),
+        border: OutlineInputBorder(
+          borderRadius: AppRadii.input,
+          borderSide: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.65)),
+        ),
         focusedBorder: OutlineInputBorder(
           borderRadius: AppRadii.input,
           borderSide: BorderSide(color: colors.primary, width: 1.5),
         ),
       ),
-      // A panel from the bottom (docs/A-界面设计/A02-组件/A02.2-弹窗组件 c10, U.2f): the
-      // surface colour, 16-point top corners, a handle.
+      // A panel from the bottom (docs/A-界面设计/A02-组件/A02.2-弹窗组件 c10, U.2f): a
+      // translucent glass surface, 28-point top corners, a thin rim, a handle.
       bottomSheetTheme: BottomSheetThemeData(
-        elevation: 1,
+        elevation: 0,
         showDragHandle: true,
-        backgroundColor: colors.surface,
+        backgroundColor: colors.surfaceContainerHigh.withValues(alpha: isDark ? 0.90 : 0.93),
         surfaceTintColor: Colors.transparent,
-        shape: const RoundedRectangleBorder(borderRadius: AppRadii.panelTop),
+        shape: RoundedRectangleBorder(borderRadius: AppRadii.panelTop, side: glassEdge),
       ),
-      // The dialog (U.1d c1, c5): title 20/600, text 14 (3.x had 13).
+      // The dialog (U.1d c1, c5): title 20/600, text 14 (3.x had 13); glass
+      // with 28-point corners and a thin rim.
       dialogTheme: DialogThemeData(
         elevation: 0,
-        backgroundColor: colors.surfaceContainerHigh,
+        backgroundColor: colors.surfaceContainerHigh.withValues(alpha: isDark ? 0.90 : 0.93),
+        surfaceTintColor: Colors.transparent,
         titleTextStyle: textTheme.titleLarge?.copyWith(fontWeight: semiBold, color: colors.onSurface),
         contentTextStyle: textTheme.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
-        shape: const RoundedRectangleBorder(borderRadius: AppRadii.dialog),
+        shape: RoundedRectangleBorder(borderRadius: AppRadii.dialog, side: glassEdge),
         insetPadding: const EdgeInsets.all(16),
       ),
-      // The toast (U.1d c11–c13): floating, the inverse colours, 8-point
+      // Popup and submenu surfaces share the glass look.
+      popupMenuTheme: PopupMenuThemeData(
+        color: colors.surfaceContainerHigh.withValues(alpha: isDark ? 0.90 : 0.93),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: AppRadii.menu, side: glassEdge),
+        textStyle: textTheme.labelLarge,
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll<Color?>(
+            colors.surfaceContainerHigh.withValues(alpha: isDark ? 0.90 : 0.93),
+          ),
+          surfaceTintColor: const WidgetStatePropertyAll<Color?>(Colors.transparent),
+          elevation: const WidgetStatePropertyAll<double?>(0),
+          shape: WidgetStatePropertyAll<OutlinedBorder?>(
+            RoundedRectangleBorder(borderRadius: AppRadii.menu, side: glassEdge),
+          ),
+        ),
+      ),
+      // The toast (U.1d c11–c13): floating, the inverse colours, 24-point
       // corners, 14-point text, 16 above the bottom bar.
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: colors.inverseSurface,
+        backgroundColor: colors.inverseSurface.withValues(alpha: 0.94),
         contentTextStyle: textTheme.bodyLarge?.copyWith(color: colors.onInverseSurface),
         actionTextColor: colors.inversePrimary,
         closeIconColor: colors.onInverseSurface,
-        shape: const RoundedRectangleBorder(borderRadius: AppRadii.menu),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadii.toast),
         insetPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       ),
     );

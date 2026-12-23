@@ -3,6 +3,7 @@ import 'dart:ui' show SemanticsRole, lerpDouble;
 
 import 'package:flutter/scheduler.dart';
 import 'package:live_ui/src/theme/metrics.dart';
+import 'package:live_ui/src/widgets/glass.dart';
 import 'package:live_ui/src/widgets/window_layout.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -337,28 +338,27 @@ class _MenuSurfaceState extends State<_MenuSurface> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // Material's menu: elevation 3 in the shadow colour, no tint.
-    return Material(
-      type: MaterialType.card,
-      color: scheme.surfaceContainerHighest,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      elevation: 3,
-      shadowColor: scheme.shadow,
-      surfaceTintColor: Colors.transparent,
-      child: ConstrainedBox(
-        constraints: widget.constraints,
-        child: IntrinsicWidth(
-          // Material's menu width step.
-          stepWidth: 56,
-          child: Semantics(
-            role: SemanticsRole.menu,
-            scopesRoute: true,
-            namesRoute: true,
-            explicitChildNodes: true,
-            label: widget.semanticLabel,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: ListBody(children: widget.children),
+    return GlassSurface(
+      radius: AppRadii.menuRadius,
+      tint: scheme.surfaceContainerHighest,
+      opacity: 0.88,
+      child: Material(
+        type: MaterialType.transparency,
+        child: ConstrainedBox(
+          constraints: widget.constraints,
+          child: IntrinsicWidth(
+            // Material's menu width step.
+            stepWidth: 56,
+            child: Semantics(
+              role: SemanticsRole.menu,
+              scopesRoute: true,
+              namesRoute: true,
+              explicitChildNodes: true,
+              label: widget.semanticLabel,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: ListBody(children: widget.children),
+              ),
             ),
           ),
         ),

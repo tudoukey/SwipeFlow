@@ -639,11 +639,11 @@ void main() {
           expect(rect.left, closeTo(math.max(buttonRect.left, 8), 1), reason: label);
         }
       }
-      final menuMaterial = tester.widget<Material>(
-        find.ancestor(of: find.byKey(ValueKey(rows.first.$1)), matching: find.byType(Material)).first,
+      final menuGlass = tester.widget<GlassSurface>(
+        find.ancestor(of: find.byKey(ValueKey(rows.first.$1)), matching: find.byType(GlassSurface)).first,
       );
-      expect(menuMaterial.color, scheme.surfaceContainerHighest);
-      expect((menuMaterial.shape! as RoundedRectangleBorder).borderRadius, BorderRadius.circular(8));
+      expect(menuGlass.tint, scheme.surfaceContainerHighest);
+      expect(menuGlass.radius, AppRadii.menuRadius);
       await tester.tapAt(const Offset(200, 600));
       await tester.pumpAndSettle();
     }

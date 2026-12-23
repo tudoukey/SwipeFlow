@@ -391,11 +391,20 @@ class _NewVersionDialogState extends State<NewVersionDialog> {
         child: Dialog(
           key: const ValueKey('new-version-dialog'),
           insetPadding: const EdgeInsets.all(appDialogMargin),
+          clipBehavior: Clip.none,
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          shape: const RoundedRectangleBorder(borderRadius: AppRadii.dialog),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: appDialogWideMaxWidth),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final wide = constraints.maxWidth >= newVersionWideFrom;
+            child: GlassSurface(
+              radius: AppRadii.dialogRadius,
+              tint: scheme.surfaceContainerHigh,
+              opacity: theme.brightness == Brightness.dark ? 0.90 : 0.88,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final wide = constraints.maxWidth >= newVersionWideFrom;
                 return Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -463,6 +472,7 @@ class _NewVersionDialogState extends State<NewVersionDialog> {
                   ],
                 );
               },
+              ),
             ),
           ),
         ),

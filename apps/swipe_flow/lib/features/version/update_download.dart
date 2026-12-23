@@ -708,7 +708,11 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> wit
         );
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(color: scheme.surfaceContainerLow, borderRadius: BorderRadius.circular(16)),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerLow.withValues(alpha: 0.72),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.55), width: 0.8),
+          ),
           child: stacked
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -857,32 +861,42 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> wit
           child: Dialog(
             key: const ValueKey('update-download-dialog'),
             insetPadding: const EdgeInsets.all(appDialogMargin),
+            clipBehavior: Clip.none,
+            backgroundColor: Colors.transparent,
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            shape: const RoundedRectangleBorder(borderRadius: AppRadii.dialog),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (stacked) ...[
-                      Align(alignment: Alignment.centerLeft, child: icon),
-                      const SizedBox(height: 12),
-                      heading,
-                    ] else
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          icon,
-                          const SizedBox(width: 16),
-                          Expanded(child: heading),
-                        ],
-                      ),
-                    const SizedBox(height: 20),
-                    progressBox,
-                    const SizedBox(height: 8),
-                    actions,
-                  ],
+              child: GlassSurface(
+                radius: AppRadii.dialogRadius,
+                tint: scheme.surfaceContainerHigh,
+                opacity: theme.brightness == Brightness.dark ? 0.90 : 0.88,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (stacked) ...[
+                        Align(alignment: Alignment.centerLeft, child: icon),
+                        const SizedBox(height: 12),
+                        heading,
+                      ] else
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            icon,
+                            const SizedBox(width: 16),
+                            Expanded(child: heading),
+                          ],
+                        ),
+                      const SizedBox(height: 20),
+                      progressBox,
+                      const SizedBox(height: 8),
+                      actions,
+                    ],
+                  ),
                 ),
               ),
             ),
