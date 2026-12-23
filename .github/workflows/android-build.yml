@@ -20,7 +20,7 @@ on:
       - toolchain.env
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-${{ github.ref }}
@@ -152,3 +152,9 @@ jobs:
           name: ${{ steps.toolchain.outputs.name }}-android-apk
           path: apps/swipe_flow/build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
+
+      - name: Publish release and update feed
+        if: github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/release/publish_android.sh
