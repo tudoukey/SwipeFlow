@@ -8,6 +8,7 @@ import 'package:swipe_flow/features/tvbox/tvbox_widgets.dart';
 import 'package:swipe_flow/i18n/i18n.dart';
 import 'package:swipe_flow/shared/adaptive/adaptive_list_detail.dart';
 import 'package:swipe_flow/shared/adaptive/glass_app_bar.dart';
+import 'package:swipe_flow/shared/background/custom_background.dart';
 import 'package:swipe_flow/shared/film_marks.dart';
 import 'package:swipe_flow/shared/film_player_page.dart';
 import 'package:vod_tvbox/vod_tvbox.dart';
@@ -133,7 +134,8 @@ class _TvBoxDetailPageState extends ConsumerState<TvBoxDetailPage> {
   Widget build(BuildContext context) {
     final detail = _detail;
     final glass = vodGlassTopBarEnabled(ref);
-    return Scaffold(
+    final page = Scaffold(
+      backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: glass,
       appBar: GlassAppBar(
         glass: glass,
@@ -149,6 +151,7 @@ class _TvBoxDetailPageState extends ConsumerState<TvBoxDetailPage> {
         },
       ),
     );
+    return glassBackdropFor(context, page);
   }
 
   Widget _content(TvBoxVodDetail detail) {

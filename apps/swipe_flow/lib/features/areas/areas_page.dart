@@ -15,6 +15,7 @@ import 'package:swipe_flow/routes/route_path.dart';
 import 'package:swipe_flow/shared/areas/area_catalog.dart';
 import 'package:swipe_flow/shared/areas/areas_common.dart';
 import 'package:swipe_flow/shared/areas/douyin_area_manager.dart';
+import 'package:swipe_flow/shared/background/custom_background.dart';
 import 'package:swipe_flow/shared/navigation/home_menu.dart';
 import 'package:swipe_flow/shared/navigation/home_menu_button.dart';
 import 'package:swipe_flow/shared/rooms/paging.dart';
@@ -146,7 +147,8 @@ class _AreasViewState extends ConsumerState<AreasView> with TickerProviderStateM
     _sync(ids);
     final phoneTab = showsHomeBarButtons(context, inHome: widget.route.inHome);
     final tabs = _tabs;
-    return Scaffold(
+    final page = Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: hidesHomeBar(context, inHome: widget.route.inHome)
           ? null
           : AppBar(
@@ -231,6 +233,7 @@ class _AreasViewState extends ConsumerState<AreasView> with TickerProviderStateM
               ],
             ),
     );
+    return widget.route.inHome ? page : glassBackdropFor(context, page);
   }
 }
 

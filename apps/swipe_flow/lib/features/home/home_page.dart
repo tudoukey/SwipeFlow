@@ -19,6 +19,7 @@ import 'package:swipe_flow/routes/app_navigator.dart';
 import 'package:swipe_flow/routes/route_args.dart';
 import 'package:swipe_flow/routes/route_observer.dart';
 import 'package:swipe_flow/routes/route_path.dart';
+import 'package:swipe_flow/shared/background/custom_background.dart';
 import 'package:swipe_flow/shared/navigation/home_menu.dart';
 import 'package:swipe_flow/shared/navigation/page_back_handlers.dart';
 import 'package:swipe_flow/shared/version/update_feed.dart';
@@ -255,7 +256,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                 child: _page(selected),
               ),
             );
-            return rail
+            final layout = rail
                 ? HomeTabletView(menus: menus, selected: selected, onSelected: _select, body: body)
                 : HomeMobileView(
                     menus: menus,
@@ -269,6 +270,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
                     showLabels: labels,
                     glassBlur: liquidGlassBlurs(android: Platform.isAndroid, totalMemoryBytes: deviceMemoryBytes),
                   );
+            return glassBackdropFor(context, layout);
           },
         ),
       ),

@@ -23,8 +23,8 @@ abstract final class AppRadii {
   /// List and settings rows (12).
   static const BorderRadius listRow = BorderRadius.all(Radius.circular(12));
 
-  /// Text fields (16).
-  static const double inputRadius = 16;
+  /// Text fields (20: a soft capsule).
+  static const double inputRadius = 20;
   static const BorderRadius input = BorderRadius.all(Radius.circular(inputRadius));
 
   /// Dialogs (28).

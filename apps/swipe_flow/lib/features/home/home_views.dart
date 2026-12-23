@@ -92,9 +92,10 @@ class HomeMobileView extends StatelessWidget {
     // hidden, the shell owns all system insets instead. Keep this wrapper
     // mounted so changing visibility does not recreate a tab or its scroll.
     final content = SafeArea(top: hidden, bottom: hidden, left: hidden, right: hidden, child: body);
-    if (menus.length <= 1) return Scaffold(body: content);
+    if (menus.length <= 1) return Scaffold(backgroundColor: Colors.transparent, body: content);
     if (!glass) {
       return Scaffold(
+        backgroundColor: Colors.transparent,
         bottomNavigationBar: hidden ? null : bar(height: compact ? GlassMetrics.plainBarHeightCompact : null),
         body: content,
       );
@@ -105,6 +106,7 @@ class HomeMobileView extends StatelessWidget {
       ios: defaultTargetPlatform == TargetPlatform.iOS,
     );
     return Scaffold(
+      backgroundColor: Colors.transparent,
       extendBody: true,
       bottomNavigationBar: hidden
           ? null
@@ -225,8 +227,8 @@ class HomeTabletView extends ConsumerWidget {
       color: scheme.outlineVariant,
     );
     final rail = _HomeRailScroll(child: Column(children: [top, separator, ...destinations]));
-    final background = CustomBackgroundFrame.activeOf(context);
     return Scaffold(
+      backgroundColor: Colors.transparent,
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -239,7 +241,7 @@ class HomeTabletView extends ConsumerWidget {
               child: PrimaryScrollController.none(
                 child: Material(
                   key: const ValueKey('home-rail'),
-                  color: background ? OnVideoColors.clear : scheme.surface,
+                  color: OnVideoColors.clear,
                   child: SizedBox(
                     width: HomeRailMetrics.width,
                     child: FocusTraversalGroup(child: rail),

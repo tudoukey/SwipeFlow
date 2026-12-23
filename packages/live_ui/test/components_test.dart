@@ -450,10 +450,10 @@ void main() {
       expect(find.descendant(of: chip, matching: find.byIcon(Icons.check_rounded)), findsOneWidget);
       expect(find.byKey(const ValueKey('logo')), findsOneWidget);
       final theme = _theme.light;
-      expect(theme.chipTheme.shape, const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(18))));
-      expect(theme.chipTheme.selectedColor, theme.colorScheme.secondaryContainer);
+      expect(theme.chipTheme.shape, const StadiumBorder());
+      expect(theme.chipTheme.selectedColor, theme.colorScheme.primary.withValues(alpha: 0.20));
       final side = theme.chipTheme.side! as AppChipSide;
-      expect(side.resolve({}), BorderSide(color: theme.colorScheme.outlineVariant));
+      expect(side.resolve({}), BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6)));
       expect(side.resolve({WidgetState.selected})!.width, 0);
       // The chip itself: 36 high (48 to tap).
       final rendered = find.descendant(of: find.byKey(const ValueKey('off')), matching: find.byType(RawChip));

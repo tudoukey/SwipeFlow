@@ -341,7 +341,7 @@ class _MenuSurfaceState extends State<_MenuSurface> {
     return GlassSurface(
       radius: AppRadii.menuRadius,
       tint: scheme.surfaceContainerHighest,
-      opacity: 0.88,
+      opacity: Theme.of(context).brightness == Brightness.dark ? 0.66 : 0.74,
       child: Material(
         type: MaterialType.transparency,
         child: ConstrainedBox(

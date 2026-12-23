@@ -210,7 +210,7 @@ void main() {
       await captureQaFrame(tester, 'issue200-tablet-${dark ? 'Dark' : 'Light'}');
       await tester.runAsync(() => services.store.settings.set(Settings.customBackground, <String, Object?>{}));
       await tester.pumpAndSettle();
-      expect(tester.widget<Material>(rail).color!.a, 1, reason: 'disabled backgrounds keep the original opaque theme');
+      expect(tester.widget<Material>(rail).color!.a, 0, reason: 'the ambient glass backdrop shows through the rail');
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });

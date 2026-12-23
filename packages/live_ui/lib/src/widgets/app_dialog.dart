@@ -196,7 +196,7 @@ class AppDialog extends StatelessWidget {
               child: GlassSurface(
                 radius: AppRadii.dialogRadius,
                 tint: scheme.surfaceContainerHigh,
-                opacity: theme.brightness == Brightness.dark ? 0.90 : 0.88,
+                opacity: theme.brightness == Brightness.dark ? 0.64 : 0.72,
                 child: Material(
                   type: MaterialType.transparency,
                   child: LayoutBuilder(

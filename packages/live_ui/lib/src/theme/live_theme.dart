@@ -272,8 +272,8 @@ final class LiveTheme {
     // soft outline in the light theme, so dialogs, sheets, menus and cards
     // read as one material with the glass panes.
     final glassEdge = BorderSide(
-      color: isDark ? Colors.white.withValues(alpha: 0.14) : colors.outlineVariant.withValues(alpha: 0.55),
-      width: 0.8,
+      color: isDark ? Colors.white.withValues(alpha: 0.16) : Colors.white.withValues(alpha: 0.72),
+      width: 1,
     );
     const buttonShape = StadiumBorder();
     return base.copyWith(
@@ -282,7 +282,12 @@ final class LiveTheme {
       // centred title, theme.dart:119) with this one, so app bars keep the
       // platform's title alignment (the start on Android); the pages 3.x
       // centred say so with [centredPageTitle].
-      appBarTheme: const AppBarTheme(surfaceTintColor: Colors.transparent),
+      appBarTheme: const AppBarTheme(
+        surfaceTintColor: Colors.transparent,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+      ),
       pageTransitionsTheme: appPageTransitionsTheme,
       // U.1c c12, c21: the tab's own 8-point block lights up under the
       // pointer and when pressed; the keyboard frame comes from `TabLabel`.
@@ -319,7 +324,7 @@ final class LiveTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
-        color: colors.surfaceContainerLow.withValues(alpha: isDark ? 0.78 : 0.84),
+        color: colors.surfaceContainerLow.withValues(alpha: isDark ? 0.50 : 0.62),
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: AppRadii.card, side: glassEdge),
       ),
@@ -357,17 +362,21 @@ final class LiveTheme {
       ),
       inputDecorationTheme: InputDecorationThemeData(
         filled: true,
-        fillColor: colors.surfaceContainerLow.withValues(alpha: isDark ? 0.72 : 0.80),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        fillColor: colors.surfaceContainerLow.withValues(alpha: isDark ? 0.42 : 0.56),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         labelStyle: textTheme.bodyMedium,
-        hintStyle: textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant.withValues(alpha: 0.6)),
+        hintStyle: textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant.withValues(alpha: 0.72)),
         border: OutlineInputBorder(
           borderRadius: AppRadii.input,
-          borderSide: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.65)),
+          borderSide: BorderSide(color: isDark ? Colors.white.withValues(alpha: 0.16) : colors.outlineVariant.withValues(alpha: 0.45), width: 0.8),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: AppRadii.input,
+          borderSide: BorderSide(color: isDark ? Colors.white.withValues(alpha: 0.16) : colors.outlineVariant.withValues(alpha: 0.45), width: 0.8),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: AppRadii.input,
-          borderSide: BorderSide(color: colors.primary, width: 1.5),
+          borderSide: BorderSide(color: colors.primary, width: 1.4),
         ),
       ),
       // A panel from the bottom (docs/A-界面设计/A02-组件/A02.2-弹窗组件 c10, U.2f): a
@@ -375,7 +384,7 @@ final class LiveTheme {
       bottomSheetTheme: BottomSheetThemeData(
         elevation: 0,
         showDragHandle: true,
-        backgroundColor: colors.surfaceContainerHigh.withValues(alpha: isDark ? 0.90 : 0.93),
+        backgroundColor: colors.surfaceContainerHigh.withValues(alpha: isDark ? 0.64 : 0.72),
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: AppRadii.panelTop, side: glassEdge),
       ),
@@ -383,7 +392,7 @@ final class LiveTheme {
       // with 28-point corners and a thin rim.
       dialogTheme: DialogThemeData(
         elevation: 0,
-        backgroundColor: colors.surfaceContainerHigh.withValues(alpha: isDark ? 0.90 : 0.93),
+        backgroundColor: colors.surfaceContainerHigh.withValues(alpha: isDark ? 0.64 : 0.72),
         surfaceTintColor: Colors.transparent,
         titleTextStyle: textTheme.titleLarge?.copyWith(fontWeight: semiBold, color: colors.onSurface),
         contentTextStyle: textTheme.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
@@ -392,7 +401,7 @@ final class LiveTheme {
       ),
       // Popup and submenu surfaces share the glass look.
       popupMenuTheme: PopupMenuThemeData(
-        color: colors.surfaceContainerHigh.withValues(alpha: isDark ? 0.90 : 0.93),
+        color: colors.surfaceContainerHigh.withValues(alpha: isDark ? 0.66 : 0.74),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: AppRadii.menu, side: glassEdge),
@@ -401,7 +410,7 @@ final class LiveTheme {
       menuTheme: MenuThemeData(
         style: MenuStyle(
           backgroundColor: WidgetStatePropertyAll<Color?>(
-            colors.surfaceContainerHigh.withValues(alpha: isDark ? 0.90 : 0.93),
+            colors.surfaceContainerHigh.withValues(alpha: isDark ? 0.66 : 0.74),
           ),
           surfaceTintColor: const WidgetStatePropertyAll<Color?>(Colors.transparent),
           elevation: const WidgetStatePropertyAll<double?>(0),

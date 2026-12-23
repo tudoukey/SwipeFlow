@@ -439,7 +439,8 @@ void main() {
       await tester.pumpWidget(_host(LiveRoomCard(data: _live, showDelete: true, onDelete: () => deleted++)));
       final light = Theme.of(tester.element(find.byType(LiveRoomCard))).colorScheme;
       Material surface() => tester.widget<Material>(find.byKey(const ValueKey('room-card-surface')));
-      expect(surface().color, light.surfaceContainerLowest);
+      expect(surface().color, light.surfaceContainerLowest.withValues(alpha: 0.64));
+      expect(surface().color.a, lessThan(1), reason: 'translucent glass lets the backdrop show through');
       await tester.tap(find.byKey(const ValueKey('room-card-delete')));
       expect(deleted, 1);
 
@@ -451,7 +452,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final dark = Theme.of(tester.element(find.byType(LiveRoomCard))).colorScheme;
-      expect(surface().color, dark.surfaceContainer);
+      expect(surface().color, dark.surfaceContainer.withValues(alpha: 0.56));
       final title = _label(tester, 'room-card-title');
       expect(title.style?.color, dark.onSurface);
     });
@@ -499,7 +500,7 @@ void main() {
       await tester.pump();
       expect(
         tester.widget<Material>(find.byKey(const ValueKey('room-card-surface'))).color,
-        scheme.surfaceContainerHigh,
+        scheme.surfaceContainerHigh.withValues(alpha: 0.80),
       );
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();

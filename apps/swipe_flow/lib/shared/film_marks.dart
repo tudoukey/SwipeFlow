@@ -368,22 +368,40 @@ class FilmCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return GestureDetector(
       onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: FilmCover(key: ValueKey('$title|$coverUrl'), url: coverUrl, headers: coverHeaders, title: title),
+      child: GlassPane(
+        radius: AppRadii.cardRadius,
+        tint: colors.surfaceContainerLow,
+        padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: FilmCover(key: ValueKey('$title|$coverUrl'), url: coverUrl, headers: coverHeaders, title: title),
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          if (subtitle.isNotEmpty)
-            Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
-        ],
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+            ),
+            if (subtitle.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

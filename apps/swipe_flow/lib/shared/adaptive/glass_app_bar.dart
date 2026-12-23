@@ -48,7 +48,7 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
   final bool automaticallyImplyLeading;
 
   /// The blur behind the glass.
-  static const double blurSigma = 12;
+  static const double blurSigma = 20;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -70,7 +70,7 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
       actions: actions,
       leading: leading,
       automaticallyImplyLeading: automaticallyImplyLeading,
-      backgroundColor: scheme.surface.withValues(alpha: dark ? 0.55 : 0.65),
+      backgroundColor: scheme.surface.withValues(alpha: dark ? 0.34 : 0.38),
       elevation: 0,
       scrolledUnderElevation: 0,
       flexibleSpace: ClipRect(

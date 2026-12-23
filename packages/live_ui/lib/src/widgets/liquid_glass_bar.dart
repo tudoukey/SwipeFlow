@@ -1034,18 +1034,35 @@ class RenderLiquidGlass extends RenderProxyBox {
   /// The frosted glass and the drop as a tinted pill, without the shader.
   void _paintFallback(Canvas canvas, Rect bounds, Rect drop) {
     final shape = RRect.fromRectAndRadius(bounds, Radius.circular(_radius));
-    final alpha = _blur ? (_dark ? 0.58 : 0.64) + 0.24 * _frost.clamp(0.0, 1.0) : 0.94;
+    final alpha = _blur ? (_dark ? 0.40 : 0.46) + 0.22 * _frost.clamp(0.0, 1.0) : 0.92;
     canvas.drawRRect(shape, Paint()..color = _tint.withValues(alpha: alpha));
     // No lens here: the drop stays a pill, a little stronger when held.
     _paintPill(canvas, drop, lens: false);
     _paintGlow(canvas, bounds, drop);
+    // The bright top-left highlight a curved glass edge catches.
+    canvas.drawRRect(
+      shape.deflate(0.5),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.1
+        ..shader = ui.Gradient.linear(
+          bounds.topLeft,
+          bounds.bottomRight,
+          [
+            Colors.white.withValues(alpha: _dark ? 0.30 : 0.92),
+            Colors.white.withValues(alpha: _dark ? 0.06 : 0.22),
+            Colors.white.withValues(alpha: _dark ? 0.16 : 0.46),
+          ],
+          const [0, 0.55, 1],
+        ),
+    );
     // The defined edge, as the shader's.
     canvas.drawRRect(
       shape.deflate(0.5),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = (_dark ? Colors.white : Colors.black).withValues(alpha: _dark ? 0.16 : 0.10),
+        ..strokeWidth = 0.8
+        ..color = (_dark ? Colors.white : Colors.black).withValues(alpha: _dark ? 0.16 : 0.06),
     );
   }
 }

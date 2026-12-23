@@ -225,6 +225,12 @@ final class _BackgroundScope extends InheritedWidget {
   bool updateShouldNotify(_BackgroundScope oldWidget) => false;
 }
 
+/// The ambient glass backdrop behind [child], unless the user chose a
+/// custom background: then the wallpaper itself is the canvas and no
+/// gradient is painted over it.
+Widget glassBackdropFor(BuildContext context, Widget child) =>
+    CustomBackgroundFrame.activeOf(context) ? child : GlassBackdrop(child: child);
+
 /// A bounded navigation surface over the static custom wallpaper.
 /// Dialogs and content cards retain their original accessible surfaces.
 class CustomBackgroundSurface extends StatelessWidget {
@@ -237,13 +243,13 @@ class CustomBackgroundSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = CustomBackgroundFrame.activeOf(context);
+    if (!active) return child;
     final surface = ColoredBox(
-      color: Theme.of(context).colorScheme.surface.withValues(alpha: active ? 0.78 : 1),
+      color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.78),
       child: child,
     );
-    if (!active) return surface;
     return ClipRect(
-      child: BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12), child: surface),
+      child: BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14), child: surface),
     );
   }
 }

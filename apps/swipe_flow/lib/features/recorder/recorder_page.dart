@@ -19,6 +19,7 @@ import 'package:swipe_flow/i18n/i18n.dart';
 import 'package:swipe_flow/routes/app_navigator.dart';
 import 'package:swipe_flow/routes/route_args.dart';
 import 'package:swipe_flow/routes/route_path.dart';
+import 'package:swipe_flow/shared/background/custom_background.dart';
 import 'package:swipe_flow/shared/navigation/home_menu.dart';
 import 'package:swipe_flow/shared/navigation/home_menu_button.dart';
 import 'package:swipe_flow/shared/record/record_actions.dart';
@@ -296,7 +297,8 @@ class _RecorderPageState extends ConsumerState<RecorderPage> {
     final recording = ref.watch(recordingProvider);
     final recorder = recording?.recorder;
     final phoneTab = showsHomeBarButtons(context, inHome: widget.route.inHome);
-    return Scaffold(
+    final page = Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: hidesHomeBar(context, inHome: widget.route.inHome)
           ? null
           : AppBar(
@@ -386,6 +388,7 @@ class _RecorderPageState extends ConsumerState<RecorderPage> {
               },
             ),
     );
+    return widget.route.inHome ? page : glassBackdropFor(context, page);
   }
 }
 

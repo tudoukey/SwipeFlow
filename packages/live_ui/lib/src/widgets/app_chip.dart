@@ -1,5 +1,4 @@
 import 'package:live_ui/src/icons/app_icons.dart';
-import 'package:live_ui/src/theme/metrics.dart';
 import 'package:live_ui/src/widgets/focus_ring.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -39,18 +38,18 @@ class AppChip extends ChoiceChip {
 /// shape, the outline (none when chosen; the primary frame while the
 /// keyboard focus is on it), the colours and the size.
 ChipThemeData appChipTheme(ColorScheme scheme, TextTheme textTheme) => ChipThemeData(
-  shape: const RoundedRectangleBorder(borderRadius: AppRadii.chip),
+  shape: const StadiumBorder(),
   side: AppChipSide(
-    outline: scheme.outlineVariant,
+    outline: scheme.outlineVariant.withValues(alpha: 0.6),
     focus: scheme.primary,
     disabled: scheme.onSurface.withValues(alpha: 0.12),
   ),
-  selectedColor: scheme.secondaryContainer,
-  checkmarkColor: scheme.onSecondaryContainer,
-  iconTheme: IconThemeData(color: scheme.onSecondaryContainer, size: 18),
+  selectedColor: scheme.primary.withValues(alpha: 0.20),
+  checkmarkColor: scheme.primary,
+  iconTheme: IconThemeData(color: scheme.primary, size: 18),
   // A 20-point line and 8 above and below: 36 high.
   labelStyle: textTheme.bodyLarge?.copyWith(height: 20 / 14),
-  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
 );
 
 /// A chip's outline by state (U.1c c13): [outline], none when chosen,

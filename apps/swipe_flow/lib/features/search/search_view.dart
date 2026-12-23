@@ -20,6 +20,7 @@ import 'package:swipe_flow/features/search/search_widgets.dart';
 import 'package:swipe_flow/i18n/i18n.dart';
 import 'package:swipe_flow/routes/app_navigator.dart';
 import 'package:swipe_flow/routes/route_path.dart';
+import 'package:swipe_flow/shared/background/custom_background.dart';
 import 'package:swipe_flow/shared/in_app_web.dart';
 import 'package:swipe_flow/shared/links/input_intake.dart';
 import 'package:swipe_flow/shared/rooms/platform_picker.dart';
@@ -446,7 +447,8 @@ class _SearchViewState extends ConsumerState<SearchView> {
             appearance: appearance,
             fontSizes: fontSizes,
           );
-          return Scaffold(
+          final page = Scaffold(
+            backgroundColor: Colors.transparent,
             appBar: AppBar(
               automaticallyImplyLeading: false,
               titleSpacing: 0,
@@ -478,7 +480,7 @@ class _SearchViewState extends ConsumerState<SearchView> {
                   child: oneRow
                       ? options
                       : ColoredBox(
-                          color: scheme.surface,
+                          color: Colors.transparent,
                           child: Column(mainAxisSize: MainAxisSize.min, children: [strip, options]),
                         ),
                 ),
@@ -498,6 +500,7 @@ class _SearchViewState extends ConsumerState<SearchView> {
               ],
             ),
           );
+          return glassBackdropFor(context, page);
         },
       ),
     );
@@ -526,10 +529,10 @@ class _SearchViewState extends ConsumerState<SearchView> {
         hintMaxLines: 1,
         isDense: true,
         filled: true,
-        fillColor: scheme.surfaceContainerLow,
-        border: border(scheme.outline, 1),
-        enabledBorder: border(scheme.outline, 1),
-        focusedBorder: border(scheme.primary, 2),
+        fillColor: scheme.surfaceContainerLow.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? 0.42 : 0.55),
+        border: border(scheme.outline.withValues(alpha: 0.45), 0.8),
+        enabledBorder: border(scheme.outline.withValues(alpha: 0.45), 0.8),
+        focusedBorder: border(scheme.primary, 1.4),
         contentPadding: const EdgeInsets.symmetric(vertical: 14),
         prefixIcon: IconButton(
           key: const ValueKey('search-back'),

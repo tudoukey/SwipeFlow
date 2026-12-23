@@ -1223,38 +1223,42 @@ class SettingsSearchField extends StatelessWidget {
       valueListenable: controller,
       builder: (context, value, _) => SizedBox(
         height: 48,
-        child: TextField(
-          key: fieldKey,
-          controller: controller,
-          focusNode: focusNode,
-          textInputAction: TextInputAction.search,
-          style: TextStyle(fontSize: size, color: colors.onSurface),
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: TextStyle(fontSize: size, color: colors.onSurfaceVariant),
-            filled: true,
-            fillColor: colors.surfaceContainerHigh,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-            prefixIcon: Icon(AppIcons.searchField, size: 22, color: colors.onSurfaceVariant),
-            suffixIcon: value.text.isEmpty
-                ? null
-                : IconButton(
-                    key: clearKey,
-                    tooltip: clearTooltip,
-                    icon: Icon(AppIcons.clearQuery, size: 20, color: colors.onSurfaceVariant),
-                    onPressed: controller.clear,
-                  ),
-            border: const OutlineInputBorder(
-              borderRadius: BorderRadius.all(Radius.circular(24)),
-              borderSide: BorderSide.none,
-            ),
-            enabledBorder: const OutlineInputBorder(
-              borderRadius: BorderRadius.all(Radius.circular(24)),
-              borderSide: BorderSide.none,
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: const BorderRadius.all(Radius.circular(24)),
-              borderSide: BorderSide(color: colors.primary, width: 1.5),
+        child: GlassSurface(
+          radius: 24,
+          tint: colors.surfaceContainerHigh,
+          opacity: theme.brightness == Brightness.dark ? 0.56 : 0.62,
+          child: TextField(
+            key: fieldKey,
+            controller: controller,
+            focusNode: focusNode,
+            textInputAction: TextInputAction.search,
+            style: TextStyle(fontSize: size, color: colors.onSurface),
+            decoration: InputDecoration(
+              hintText: hint,
+              hintStyle: TextStyle(fontSize: size, color: colors.onSurfaceVariant),
+              filled: false,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+              prefixIcon: Icon(AppIcons.searchField, size: 22, color: colors.onSurfaceVariant),
+              suffixIcon: value.text.isEmpty
+                  ? null
+                  : IconButton(
+                      key: clearKey,
+                      tooltip: clearTooltip,
+                      icon: Icon(AppIcons.clearQuery, size: 20, color: colors.onSurfaceVariant),
+                      onPressed: controller.clear,
+                    ),
+              border: const OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(24)),
+                borderSide: BorderSide.none,
+              ),
+              enabledBorder: const OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(24)),
+                borderSide: BorderSide.none,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: const BorderRadius.all(Radius.circular(24)),
+                borderSide: BorderSide(color: colors.primary, width: 1.4),
+              ),
             ),
           ),
         ),

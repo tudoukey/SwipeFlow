@@ -132,6 +132,7 @@ class SettingsSectionPage extends StatelessWidget {
     final embedded = SettingsPane.of(context);
     return Scaffold(
       key: ValueKey('settings-page-${section.name}'),
+      backgroundColor: Colors.transparent,
       appBar: settingsAppBar(
         context,
         title: i18n(section.titleKey),
@@ -156,6 +157,7 @@ class SettingsSubpagePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.transparent,
     appBar: settingsAppBar(context, title: i18n(subpage.titleKey), embedded: SettingsPane.of(context)),
     body: SettingsSectionView(section: subpage.section, subpage: subpage, highlight: highlight),
   );

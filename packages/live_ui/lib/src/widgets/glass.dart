@@ -55,16 +55,16 @@ class GlassSurface extends StatelessWidget {
     final base = tint ?? scheme.surfaceContainer;
     final topAlpha = opacity != null
         ? math.max(0.0, math.min(1.0, opacity! - 0.05))
-        : (dark ? 0.48 : 0.60);
+        : (dark ? 0.36 : 0.44);
     final bottomAlpha = opacity != null
         ? math.max(0.0, math.min(1.0, opacity!))
-        : (dark ? 0.66 : 0.76);
+        : (dark ? 0.50 : 0.58);
     final topColor = blur
         ? (dark
-              ? base.withValues(alpha: topAlpha)
-              : Color.alphaBlend(Colors.white.withValues(alpha: 0.42), base).withValues(alpha: topAlpha))
-        : base.withValues(alpha: 0.94);
-    final bottomColor = blur ? base.withValues(alpha: bottomAlpha) : base.withValues(alpha: 0.97);
+              ? Color.alphaBlend(Colors.white.withValues(alpha: 0.10), base).withValues(alpha: topAlpha)
+              : Color.alphaBlend(Colors.white.withValues(alpha: 0.55), base).withValues(alpha: topAlpha))
+        : base.withValues(alpha: 0.92);
+    final bottomColor = blur ? base.withValues(alpha: bottomAlpha) : base.withValues(alpha: 0.96);
     final pane = DecoratedBox(
       key: const ValueKey('glass-pane'),
       decoration: BoxDecoration(
@@ -158,9 +158,9 @@ class GlassPane extends StatelessWidget {
     final base = tint ?? scheme.surfaceContainer;
     final shape = BorderRadius.circular(radius);
     final top = dark
-        ? base.withValues(alpha: 0.62)
-        : Color.alphaBlend(Colors.white.withValues(alpha: 0.45), base).withValues(alpha: 0.76);
-    final bottom = dark ? base.withValues(alpha: 0.78) : base.withValues(alpha: 0.70);
+        ? Color.alphaBlend(Colors.white.withValues(alpha: 0.08), base).withValues(alpha: 0.46)
+        : Color.alphaBlend(Colors.white.withValues(alpha: 0.55), base).withValues(alpha: 0.54);
+    final bottom = dark ? base.withValues(alpha: 0.58) : base.withValues(alpha: 0.66);
     final content = padding == null ? child : Padding(padding: padding!, child: child);
     final pane = DecoratedBox(
       decoration: BoxDecoration(
@@ -203,7 +203,7 @@ class GlassPane extends StatelessWidget {
 /// The sizes of liquid glass (A01.5).
 abstract final class GlassMetrics {
   /// The blur behind the glass.
-  static const double blurSigma = 24;
+  static const double blurSigma = 28;
 
   /// What a bar on the glass paints behind itself: nothing, the glass
   /// shows through.
@@ -266,21 +266,21 @@ class _GlassRimPainter extends CustomPainter {
       rim,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = (dark ? Colors.white : Colors.black).withValues(alpha: dark ? 0.10 : 0.06),
+        ..strokeWidth = 0.8
+        ..color = (dark ? Colors.white : Colors.black).withValues(alpha: dark ? 0.16 : 0.05),
     );
     const light = Colors.white;
     final paint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1
+      ..strokeWidth = dark ? 1.0 : 1.1
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          light.withValues(alpha: dark ? 0.34 : 0.82),
-          light.withValues(alpha: dark ? 0.04 : 0.12),
+          light.withValues(alpha: dark ? 0.26 : 0.95),
+          light.withValues(alpha: dark ? 0.06 : 0.22),
           light.withValues(alpha: 0),
-          light.withValues(alpha: dark ? 0.14 : 0.42),
+          light.withValues(alpha: dark ? 0.16 : 0.52),
         ],
         stops: const [0, 0.40, 0.62, 1],
       ).createShader(rect);
@@ -291,7 +291,7 @@ class _GlassRimPainter extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.center,
         colors: [
-          light.withValues(alpha: dark ? 0.08 : 0.22),
+          light.withValues(alpha: dark ? 0.10 : 0.28),
           light.withValues(alpha: 0),
         ],
       ).createShader(rect);

@@ -125,10 +125,23 @@ class _LiveRoomCardState extends State<LiveRoomCard> {
     final keyboard = FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     final parts = _Parts(card: widget, theme: theme, words: LiveUiScope.of(context).strings);
     final cover = appearance.layout == RoomCardLayout.cover;
-    final card = Material(
+    final dark = theme.brightness == Brightness.dark;
+    final surface = _hovered
+        ? LiveRoomCardColors.hover(scheme, theme.brightness)
+        : LiveRoomCardColors.surface(scheme, theme.brightness);
+    // A translucent glass card without a live blur (safe in long grids):
+    // the ambient backdrop shows through the milky surface, a bright thin
+    // rim catches the light and a soft shadow lifts it off the canvas.
+    final rim = BorderSide(
+      color: dark ? Colors.white.withValues(alpha: 0.16) : Colors.white.withValues(alpha: 0.78),
+      width: 1,
+    );
+    final material = Material(
       key: const ValueKey('room-card-surface'),
-      color: _hovered ? scheme.surfaceContainerHigh : LiveRoomCardColors.surface(scheme, theme.brightness),
-      shape: RoundedRectangleBorder(borderRadius: radius),
+      color: surface,
+      elevation: 0,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: radius, side: rim),
       child: InkWell(
         borderRadius: radius,
         focusNode: widget.focusNode,
@@ -140,6 +153,25 @@ class _LiveRoomCardState extends State<LiveRoomCard> {
         onFocusChange: (value) => setState(() => _focused = value),
         child: cover ? parts.cover(context) : parts.compact(context),
       ),
+    );
+    final card = DecoratedBox(
+      key: const ValueKey('room-card-shadow'),
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? 0.28 : 0.08),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? 0.12 : 0.04),
+            blurRadius: 4,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: material,
     );
     // Always the same wrapper: swapping it in on focus would rebuild the ink
     // well and lose the focus it just got.
@@ -169,9 +201,18 @@ class _LiveRoomCardState extends State<LiveRoomCard> {
 /// The card's surface: white in the light theme (3.x), the container colour
 /// in the dark one (3.x used `grey[900]`).
 abstract final class LiveRoomCardColors {
-  /// The resting surface.
+  /// The resting surface: translucent milk-white glass in the light theme,
+  /// smoky dark glass in the dark one, so the ambient backdrop shows.
   static Color surface(ColorScheme scheme, Brightness brightness) =>
-      brightness == Brightness.dark ? scheme.surfaceContainer : scheme.surfaceContainerLowest;
+      brightness == Brightness.dark
+          ? scheme.surfaceContainer.withValues(alpha: 0.56)
+          : scheme.surfaceContainerLowest.withValues(alpha: 0.64);
+
+  /// The surface while the pointer is over the card.
+  static Color hover(ColorScheme scheme, Brightness brightness) =>
+      brightness == Brightness.dark
+          ? scheme.surfaceContainerHigh.withValues(alpha: 0.72)
+          : scheme.surfaceContainerHigh.withValues(alpha: 0.80);
 
   /// The dimming over an offline room's cover (a plain layer, no filter).
   static const Color offlineDim = Color(0x61000000);

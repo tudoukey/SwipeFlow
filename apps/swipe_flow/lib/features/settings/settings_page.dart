@@ -13,6 +13,7 @@ import 'package:swipe_flow/features/settings/settings_tiles.dart';
 import 'package:swipe_flow/i18n/i18n.dart';
 import 'package:swipe_flow/routes/route_args.dart';
 import 'package:swipe_flow/routes/settings_route_pages.dart';
+import 'package:swipe_flow/shared/background/custom_background.dart';
 import 'package:swipe_flow/shared/settings/settings_content_navigation.dart';
 
 /// From this width (of the page, not the screen) the overview and the open
@@ -181,6 +182,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         final section = _open ?? SettingsSection.appearance;
         final short = WindowClass.of(constraints.biggest).isShort;
         page = Scaffold(
+          backgroundColor: Colors.transparent,
           body: SafeArea(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -220,6 +222,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         page = _contentNavigator(section, twoPane: false);
       } else {
         page = Scaffold(
+          backgroundColor: Colors.transparent,
           appBar: settingsAppBar(context, title: i18n('settings_title')),
           body: Column(
             children: [
@@ -259,7 +262,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               ),
               _ClearSearchIntent: _ClearSearchAction(_search),
             },
-            child: page,
+            child: glassBackdropFor(context, page),
           ),
         ),
       );

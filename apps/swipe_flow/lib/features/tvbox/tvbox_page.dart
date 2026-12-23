@@ -11,6 +11,7 @@ import 'package:swipe_flow/i18n/i18n.dart';
 import 'package:swipe_flow/platform/tvbox_spider.dart';
 import 'package:swipe_flow/shared/adaptive/adaptive_list_detail.dart';
 import 'package:swipe_flow/shared/adaptive/glass_app_bar.dart';
+import 'package:swipe_flow/shared/background/custom_background.dart';
 import 'package:swipe_flow/shared/film_marks.dart';
 import 'package:vod_tvbox/vod_tvbox.dart';
 
@@ -301,7 +302,8 @@ class _TvBoxPageState extends ConsumerState<TvBoxPage> {
     final site = _site;
     final glass = vodGlassTopBarEnabled(ref);
     final selected = _selected;
-    return Scaffold(
+    final page = Scaffold(
+      backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: glass,
       appBar: GlassAppBar(
         glass: glass,
@@ -404,6 +406,7 @@ class _TvBoxPageState extends ConsumerState<TvBoxPage> {
         ),
       ),
     );
+    return glassBackdropFor(context, page);
   }
 
   Widget _body() {
@@ -529,7 +532,8 @@ class _TvBoxConfigPageState extends ConsumerState<TvBoxConfigPage> {
   @override
   Widget build(BuildContext context) {
     final config = widget.config;
-    return Scaffold(
+    final page = Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(title: Text(i18n('tvbox_config'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -600,6 +604,7 @@ class _TvBoxConfigPageState extends ConsumerState<TvBoxConfigPage> {
         ],
       ),
     );
+    return glassBackdropFor(context, page);
   }
 }
 
@@ -667,7 +672,8 @@ class _TvBoxCategoryPageState extends ConsumerState<TvBoxCategoryPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final page = Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(title: Text(widget.title)),
       body: _loading && _items.isEmpty
           ? const Center(child: CircularProgressIndicator())
@@ -701,6 +707,7 @@ class _TvBoxCategoryPageState extends ConsumerState<TvBoxCategoryPage> {
               onMore: _loading ? null : () => unawaited(_load()),
             ),
     );
+    return glassBackdropFor(context, page);
   }
 }
 
@@ -797,7 +804,8 @@ class _TvBoxSearchPageState extends ConsumerState<TvBoxSearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final page = Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: TextField(
           controller: _query,
@@ -834,6 +842,7 @@ class _TvBoxSearchPageState extends ConsumerState<TvBoxSearchPage> {
         ],
       ),
     );
+    return glassBackdropFor(context, page);
   }
 
   Widget _body() {

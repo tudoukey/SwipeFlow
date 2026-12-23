@@ -49,14 +49,14 @@ void main() {
     expect(corners(theme.cardTheme.shape), BorderRadius.circular(20));
     expect(corners(theme.listTileTheme.shape), BorderRadius.circular(12));
     expect(corners(theme.snackBarTheme.shape), BorderRadius.circular(24));
-    expect(corners(theme.chipTheme.shape), BorderRadius.circular(18));
+    expect(theme.chipTheme.shape, const StadiumBorder());
     expect(
       corners(theme.bottomSheetTheme.shape),
       const BorderRadius.vertical(top: Radius.circular(28)),
     );
     expect(theme.elevatedButtonTheme.style!.shape!.resolve({}), const StadiumBorder());
     expect(theme.textButtonTheme.style!.shape!.resolve({}), const StadiumBorder());
-    expect((theme.inputDecorationTheme.border! as OutlineInputBorder).borderRadius, BorderRadius.circular(16));
+    expect((theme.inputDecorationTheme.border! as OutlineInputBorder).borderRadius, BorderRadius.circular(20));
     expect(theme.tabBarTheme.splashBorderRadius, BorderRadius.circular(20));
     expect(AppRadii.menu, BorderRadius.circular(20));
     expect(AppRadii.panelSide, const BorderRadius.horizontal(left: Radius.circular(24)));

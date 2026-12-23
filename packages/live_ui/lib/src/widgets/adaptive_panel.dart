@@ -119,9 +119,9 @@ Future<T?> showAdaptivePanel<T>(
             child: ClipRRect(
               borderRadius: AppRadii.panelSide,
               child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
                 child: Material(
-                  color: scheme.surfaceContainerHigh.withValues(alpha: dark ? 0.90 : 0.93),
+                  color: scheme.surfaceContainerHigh.withValues(alpha: dark ? 0.64 : 0.70),
                   elevation: 0,
                   surfaceTintColor: Colors.transparent,
                   shape: RoundedRectangleBorder(borderRadius: AppRadii.panelSide, side: edge),
