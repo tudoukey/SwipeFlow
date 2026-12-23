@@ -1,5 +1,44 @@
 [
   {
+    "tag": "v6.2.1+6029",
+    "name": "刷流 v6.2.1（构建 6029 · 测试版）",
+    "version": "6.2.1",
+    "build_number": 6029,
+    "version_num": 602106029,
+    "prerelease": true,
+    "published_at": "2026-12-23T17:06:12Z",
+    "url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6029",
+    "notes": "- 对应 Android #119 构建，提交 c920516。\n- TVBox 海报刮削方案 B：补齐 CMS 搜索刮削、豆瓣综合搜索+降并发、新增 Bangumi 与 TVmaze 免 Key 源、猫眼地址规范化、设置页新增可选 TMDB API Key。\n- 液态玻璃 UI 统一（Pickle 风格）：升级 GlassSurface + 新增轻量 GlassPane，统一弹窗/底部面板/菜单/Toast/设置卡片/胶囊按钮。\n- 含 6028 的更新下载弹窗「后台下载」按钮。\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+    "commit": "c9205161bdddab2e41d85151e5c6b5753d138d7f",
+    "android_run": 119,
+    "files": [
+      {
+        "platform": "android",
+        "abi": "arm64-v8a",
+        "name": "SwipeFlow-6.2.1-6029-android-arm64-v8a-release.apk",
+        "url": "https://github.com/tudoukey/SwipeFlow/releases/download/v6.2.1%2B6029/SwipeFlow-6.2.1-6029-android-arm64-v8a-release.apk",
+        "size_bytes": 161769465,
+        "sha256": "d3b1a6238b43082b820a85c964dab82c2389b2e534daf4b3439ca812852a1366"
+      },
+      {
+        "platform": "android",
+        "abi": "armeabi-v7a",
+        "name": "SwipeFlow-6.2.1-6029-android-armeabi-v7a-release.apk",
+        "url": "https://github.com/tudoukey/SwipeFlow/releases/download/v6.2.1%2B6029/SwipeFlow-6.2.1-6029-android-armeabi-v7a-release.apk",
+        "size_bytes": 134153959,
+        "sha256": "c3283971223efe16ac5e77d7e142e89e9cca7fd01a6cfa22306c217e0fee7dca"
+      },
+      {
+        "platform": "android",
+        "abi": "x86_64",
+        "name": "SwipeFlow-6.2.1-6029-android-x86_64-release.apk",
+        "url": "https://github.com/tudoukey/SwipeFlow/releases/download/v6.2.1%2B6029/SwipeFlow-6.2.1-6029-android-x86_64-release.apk",
+        "size_bytes": 173684602,
+        "sha256": "a087c1c6d3812d1be8eb8773fb019da953c06ba33cd8c8e4f5417629982842ba"
+      }
+    ]
+  },
+  {
     "version": "6.2.1",
     "build_number": 6028,
     "title": "刷流 SwipeFlow v6.2.1（构建 6028 · 测试版）",
