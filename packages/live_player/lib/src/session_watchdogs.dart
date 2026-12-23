@@ -246,6 +246,10 @@ extension _SessionWatchdogs on PlaybackSession {
     _lastMove = clock.now();
     _moved = true;
     final waited = _awaitingMove || _stallNoticed || _offline;
+    // The stream outlived the stall notice by itself: no recovery happened,
+    // so the next stall is the first attempt again (a real recovery cleared
+    // [_stallNoticed] before reopening).
+    if (_stallNoticed) _recoveries = 0;
     _awaitingMove = false;
     _stallNoticed = false;
     if (_offline) {

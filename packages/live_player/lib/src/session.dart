@@ -143,8 +143,9 @@ final class PlaybackSession {
   bool _presentationVisible = true;
 
   /// Recovery attempts in a row ([PlaybackState.recovery]): counted by
-  /// `_recover` and every retry round, reset by the user's reopenings and
-  /// by sustained playback (`_armBudgetReset`).
+  /// `_recover` and every retry round, reset by the user's reopenings, by
+  /// sustained playback (`_armBudgetReset`), and when a noticed stall
+  /// recovers by itself (`_onPosition`: no recovery happened).
   int _recoveries = 0;
 
   /// The code of the failure the current recovery is about
