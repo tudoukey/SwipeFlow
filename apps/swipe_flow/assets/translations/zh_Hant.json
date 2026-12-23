@@ -204,6 +204,7 @@
     "background_audio_only": "後臺只播聲音",
     "background_audio_only_desc": "開著後臺播放時，離開應用後停掉畫面解碼，更省電、不發熱；回到應用恢復畫面",
     "background_away_group": "離開應用時",
+    "background_download": "後台下載",
     "background_guide_autostart": "自啟動",
     "background_guide_battery": "電池最佳化",
     "background_guide_battery_how": "設為“不最佳化”（允許後臺執行）：鎖屏很久後系統才不會斷網、停掉播放",

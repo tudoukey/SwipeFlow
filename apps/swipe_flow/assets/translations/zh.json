@@ -204,6 +204,7 @@
     "background_audio_only": "后台只播声音",
     "background_audio_only_desc": "开着后台播放时，离开应用后停掉画面解码，更省电、不发热；回到应用恢复画面",
     "background_away_group": "离开应用时",
+    "background_download": "后台下载",
     "background_guide_autostart": "自启动",
     "background_guide_battery": "电池优化",
     "background_guide_battery_how": "设为“不优化”（允许后台运行）：锁屏很久后系统才不会断网、停掉播放",

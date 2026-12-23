@@ -1015,7 +1015,9 @@ void main() {
       expect(find.byKey(const ValueKey('update-download-dialog')), findsNothing);
     });
 
-    testWidgets('cancel while downloading keeps the part; Back is the same cancel', (tester) async {
+    testWidgets('cancel while downloading keeps the part; the background button and Back keep downloading', (
+      tester,
+    ) async {
       final folder = _temp();
       final http = _GatedHttp(size: 3 * 1024 * 1024);
       final h = await _pump(tester, overrides: [updateDownloadToolsProvider.overrideWithValue(_tools(http, folder))]);
@@ -1028,12 +1030,23 @@ void main() {
         update: _info('9.0.0'),
       );
       await _until(tester, () => http.opens > 0);
-      await tester.binding.handlePopRoute();
+      expect(find.text('取消'), findsOneWidget);
+      expect(find.text('后台下载'), findsOneWidget);
+      expect(_x(tester, '取消'), lessThan(_x(tester, '后台下载')));
+      await tester.tap(find.byKey(const ValueKey('update-download-background')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('update-download-dialog')), findsNothing);
-      expect(h.toasts.single, '已取消下载，下次会接着已下载的部分继续');
+      expect(h.toasts.single, '已转到后台下载，通知栏可看进度');
 
-      // Esc on a computer is the same cancel (a tap outside does nothing).
+      // The download keeps running with the dialog closed and ends on its own.
+      http.body.add(List.filled(1024 * 1024, 1));
+      http.body.add(List.filled(2 * 1024 * 1024, 2));
+      unawaited(http.body.close());
+      await _until(tester, () => h.toasts.length > 1);
+      expect(h.toasts.last, '下载完成');
+      expect(File('${folder.path}/${_apk('9.0.0').name}').existsSync(), isTrue);
+
+      // Esc on a computer moves the download to the background too (a tap outside does nothing).
       final again = _GatedHttp(size: 3 * 1024 * 1024);
       final folder2 = _temp();
       await tester.pumpWidget(const SizedBox.shrink());
@@ -1057,7 +1070,12 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('update-download-dialog')), findsNothing);
-      expect(h2.toasts.single, '已取消下载，下次会接着已下载的部分继续');
+      expect(h2.toasts.single, '已转到后台下载，通知栏可看进度');
+      again.body.add(_downloadBytes);
+      unawaited(again.body.close());
+      await _until(tester, () => h2.toasts.length > 1);
+      expect(h2.toasts.last, '下载完成');
+      expect(File('${folder2.path}/${_apk('9.0.0').name}').existsSync(), isTrue);
     });
   });
 

@@ -204,6 +204,7 @@
     "background_audio_only": "백그라운드에서는 소리만",
     "background_audio_only_desc": "백그라운드 재생이 켜져 있으면 앱을 떠날 때 영상 디코딩을 멈춰 배터리를 절약합니다. 돌아오면 영상이 다시 나옵니다",
     "background_away_group": "앱을 떠나 있을 때",
+    "background_download": "백그라운드에서 다운로드",
     "background_guide_autostart": "자동 시작",
     "background_guide_battery": "배터리 최적화",
     "background_guide_battery_how": "‘최적화 안 함’(백그라운드 활동 허용)으로 설정하면 화면이 오래 꺼져 있어도 시스템이 네트워크와 재생을 유지합니다",

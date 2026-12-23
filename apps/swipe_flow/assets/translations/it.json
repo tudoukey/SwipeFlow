@@ -204,6 +204,7 @@
     "background_audio_only": "Solo audio in background",
     "background_audio_only_desc": "Con la riproduzione in background attiva, l’immagine smette di essere decodificata quando lasci l’app, risparmiando batteria; torna quando rientri",
     "background_away_group": "Fuori dall’app",
+    "background_download": "Scarica in background",
     "background_guide_autostart": "Avvio automatico",
     "background_guide_battery": "Ottimizzazione della batteria",
     "background_guide_battery_how": "Imposta “Non ottimizzare” (consenti attività in background) così il sistema mantiene rete e riproduzione anche dopo molto tempo a schermo spento",

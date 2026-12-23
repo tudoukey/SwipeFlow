@@ -204,6 +204,7 @@
     "background_audio_only": "Solo sonido en segundo plano",
     "background_audio_only_desc": "Con la reproducción en segundo plano activada, la imagen deja de decodificarse al salir de la app, ahorrando batería; vuelve al regresar",
     "background_away_group": "Fuera de la app",
+    "background_download": "Descargar en segundo plano",
     "background_guide_autostart": "Inicio automático",
     "background_guide_battery": "Optimización de batería",
     "background_guide_battery_how": "Establécelo en “No optimizar” (permitir actividad en segundo plano) para que el sistema mantenga la red y la reproducción tras mucho tiempo con la pantalla apagada",

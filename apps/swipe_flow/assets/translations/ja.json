@@ -204,6 +204,7 @@
     "background_audio_only": "バックグラウンドでは音声のみ",
     "background_audio_only_desc": "バックグラウンド再生がオンのとき、アプリを離れると映像のデコードを止めてバッテリーを節約します。戻ると映像が戻ります",
     "background_away_group": "アプリを離れているとき",
+    "background_download": "バックグラウンドでダウンロード",
     "background_guide_autostart": "自動起動",
     "background_guide_battery": "バッテリーの最適化",
     "background_guide_battery_how": "「最適化しない」（バックグラウンド活動を許可）に設定すると、画面オフが長く続いてもシステムがネットワークと再生を維持します",

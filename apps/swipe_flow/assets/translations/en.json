@@ -204,6 +204,7 @@
     "background_audio_only": "Sound only in the background",
     "background_audio_only_desc": "With background play on, the picture stops decoding once you leave the app, saving battery; it returns when you come back",
     "background_away_group": "Away from the app",
+    "background_download": "Background download",
     "background_guide_autostart": "Auto-start",
     "background_guide_battery": "Battery optimisation",
     "background_guide_battery_how": "Set to \"Not optimised\" (allow background activity) so the system keeps the network and playback after a long time with the screen off",

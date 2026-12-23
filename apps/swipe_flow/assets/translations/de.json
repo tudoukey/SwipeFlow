@@ -204,6 +204,7 @@
     "background_audio_only": "Im Hintergrund nur Ton",
     "background_audio_only_desc": "Bei Hintergrundwiedergabe wird das Bild nicht mehr dekodiert, sobald du die App verlässt, was Akku spart; es kehrt zurück, wenn du zurückkommst",
     "background_away_group": "Außerhalb der App",
+    "background_download": "Im Hintergrund laden",
     "background_guide_autostart": "Autostart",
     "background_guide_battery": "Akkuoptimierung",
     "background_guide_battery_how": "Auf „Nicht optimieren“ (Hintergrundaktivität erlauben) stellen, damit das System Netzwerk und Wiedergabe auch nach langer Zeit mit ausgeschaltetem Bildschirm aufrechterhält",

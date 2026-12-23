@@ -204,6 +204,7 @@
     "background_audio_only": "Chỉ phát âm thanh khi chạy nền",
     "background_audio_only_desc": "Khi bật phát nền, hình ảnh ngừng giải mã khi bạn rời ứng dụng để tiết kiệm pin; hình trở lại khi bạn quay lại",
     "background_away_group": "Khi rời ứng dụng",
+    "background_download": "Tải ngầm",
     "background_guide_autostart": "Tự khởi động",
     "background_guide_battery": "Tối ưu hóa pin",
     "background_guide_battery_how": "Đặt “Không tối ưu hóa” (cho phép hoạt động nền) để hệ thống giữ mạng và phát lại sau thời gian dài tắt màn hình",

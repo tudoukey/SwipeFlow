@@ -204,6 +204,7 @@
     "background_audio_only": "Hanya suara di latar belakang",
     "background_audio_only_desc": "Dengan pemutaran latar belakang aktif, gambar berhenti didekode saat Anda meninggalkan aplikasi untuk menghemat baterai; gambar kembali saat Anda kembali",
     "background_away_group": "Di luar aplikasi",
+    "background_download": "Unduh di latar belakang",
     "background_guide_autostart": "Mulai otomatis",
     "background_guide_battery": "Optimalisasi baterai",
     "background_guide_battery_how": "Setel ke “Jangan optimalkan” (izinkan aktivitas latar belakang) agar sistem menjaga jaringan dan pemutaran setelah layar lama mati",

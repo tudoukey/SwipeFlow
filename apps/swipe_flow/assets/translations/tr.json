@@ -204,6 +204,7 @@
     "background_audio_only": "Arka planda yalnızca ses",
     "background_audio_only_desc": "Arka planda oynatma açıkken, uygulamadan çıktığınızda görüntünün kodu çözülmez ve pil tasarrufu sağlanır; geri döndüğünüzde görüntü geri gelir",
     "background_away_group": "Uygulama dışındayken",
+    "background_download": "Arka planda indir",
     "background_guide_autostart": "Otomatik başlatma",
     "background_guide_battery": "Pil optimizasyonu",
     "background_guide_battery_how": "Sistemin, ekran uzun süre kapalı kaldıktan sonra da ağı ve oynatmayı sürdürmesi için “Optimize etme” (arka plan etkinliğine izin ver) olarak ayarlayın",

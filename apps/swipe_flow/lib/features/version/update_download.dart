@@ -579,6 +579,12 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> wit
     AppNavigator.toast(i18n('update_download_paused'));
   }
 
+  /// Closes the dialog and keeps the download running in the background.
+  void _moveToBackground() {
+    Navigator.of(context).pop();
+    AppNavigator.toast(i18n('update_download_background'));
+  }
+
   void _close() => Navigator.of(context).pop();
 
   /// Enter: the state's main button (install, reopen, retry); nothing while
@@ -600,8 +606,7 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> wit
     if (_opening) return;
     if (_phase == UpdateDownloadPhase.downloading) {
       // Close the dialog, keep downloading in the background.
-      Navigator.of(context).pop();
-      AppNavigator.toast(i18n('update_download_background'));
+      _moveToBackground();
     } else {
       _close();
     }
@@ -730,13 +735,19 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> wit
     final List<Widget> trailing;
     switch (_phase) {
       case UpdateDownloadPhase.downloading:
-        leading = const [];
-        trailing = [
+        leading = [
           TextButton(
             key: const ValueKey('update-download-cancel'),
-            autofocus: directional,
             onPressed: _cancelDownload,
             child: Text(i18n('cancel')),
+          ),
+        ];
+        trailing = [
+          FilledButton(
+            key: const ValueKey('update-download-background'),
+            autofocus: directional,
+            onPressed: _moveToBackground,
+            child: Text(i18n('background_download')),
           ),
         ];
       case UpdateDownloadPhase.failed:

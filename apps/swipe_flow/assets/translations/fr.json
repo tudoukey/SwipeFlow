@@ -204,6 +204,7 @@
     "background_audio_only": "Son seul en arrière-plan",
     "background_audio_only_desc": "Avec la lecture en arrière-plan, l’image cesse d’être décodée quand vous quittez l’app, ce qui économise la batterie ; elle revient à votre retour",
     "background_away_group": "Hors de l’app",
+    "background_download": "Télécharger en arrière-plan",
     "background_guide_autostart": "Démarrage auto",
     "background_guide_battery": "Optimisation de la batterie",
     "background_guide_battery_how": "Réglez sur « Ne pas optimiser » (autoriser l’activité en arrière-plan) pour que le système garde le réseau et la lecture après une longue période écran éteint",
