@@ -1,9 +1,12 @@
 package com.tudoukey.swipeflow
 
 import android.content.Context
+import com.github.catvod.Runtime
 import com.github.catvod.crawler.Spider
+import com.github.catvod.net.Net
 import com.github.catvod.net.TvBoxNetConfig
 import com.github.catvod.utils.Asset
+import com.github.catvod.utils.Local
 import com.github.catvod.utils.Path
 import com.github.catvod.utils.Prefers
 import dalvik.system.DexClassLoader
@@ -17,6 +20,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.io.PrintWriter
 import java.io.StringWriter
+import java.lang.reflect.Method
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -54,9 +58,11 @@ class TvBoxSpiderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
+        Runtime.init(binding.applicationContext)
         Prefers.init(binding.applicationContext)
         Path.init(binding.applicationContext)
         Asset.init(binding.applicationContext)
+        TvBoxLocalProxyServer.logger = { what, error -> logCrash(what, error) }
         installCrashGuard(binding.applicationContext)
         channel = MethodChannel(binding.binaryMessenger, CHANNEL).also {
             it.setMethodCallHandler(this)
@@ -74,6 +80,9 @@ class TvBoxSpiderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             pySpiders.values.forEach { runCatching { it.destroy() } }
             pySpiders.clear()
         }
+        TvBoxLocalProxyServer.logger = null
+        TvBoxLocalProxyServer.clearRegistrations()
+        TvBoxLocalProxyServer.stop()
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -215,6 +224,7 @@ class TvBoxSpiderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     TvBoxJsSpider(ctx, siteKey, api, ext) { what, error -> logCrash(what, error) }
                 }
             }
+            TvBoxLocalProxyServer.registerJs(siteKey, jsSpider)
             return jsSpider.call(action, params, vipFlags)
         }
         if (Regex("""\.py(\?|;|#|$)""", RegexOption.IGNORE_CASE).containsMatchIn(api)) {
@@ -223,11 +233,13 @@ class TvBoxSpiderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     TvBoxPySpider(ctx, siteKey, api, ext) { what, error -> logCrash(what, error) }
                 }
             }
+            TvBoxLocalProxyServer.registerPy(siteKey, pySpider)
             return pySpider.call(action, params, vipFlags)
         }
         val spider = synchronized(spiders) {
             spiders.getOrPut("$siteKey|$jarRef|$api") { loadSpider(ctx, api, jarRef, ext, siteKey) }
         }
+        TvBoxLocalProxyServer.registerJarSpider(siteKey, spider)
         return when (action) {
             "home" -> spider.homeContent(true) ?: ""
             "homeVideo" -> spider.homeVideoContent() ?: ""
@@ -262,6 +274,10 @@ class TvBoxSpiderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             jarFile.absolutePath, optimized.absolutePath,
             jarFile.parentFile?.absolutePath, ctx.classLoader,
         )
+        // Remember the JAR's class loader and, when present, its static
+        // com.github.catvod.spider.Proxy.proxy(Map) entry point so the
+        // built-in local /proxy can route requests for this site.
+        TvBoxLocalProxyServer.registerJar(siteKey, loader, findJarProxy(loader))
         // Many spider JARs expect their Init entry point called once
         // with the app context before any spider runs (FongMi/TV
         // JarLoader does the same); absent Init is fine.
@@ -278,8 +294,19 @@ class TvBoxSpiderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         val clazz = loader.loadClass(className)
         val spider = clazz.getDeclaredConstructor().newInstance() as Spider
         spider.siteKey = siteKey
+        spider.net = Net(siteKey)
+        spider.local = Local(siteKey)
         spider.init(ctx, ext)
+        TvBoxLocalProxyServer.registerJarSpider(siteKey, spider)
         return spider
+    }
+
+    /** Reflects the JAR's static Proxy.proxy(Map) entry point, if it has one. */
+    private fun findJarProxy(loader: DexClassLoader): Method? = try {
+        val clazz = loader.loadClass("com.github.catvod.spider.Proxy")
+        clazz.getMethod("proxy", Map::class.java)
+    } catch (e: Throwable) {
+        null
     }
 
     /**

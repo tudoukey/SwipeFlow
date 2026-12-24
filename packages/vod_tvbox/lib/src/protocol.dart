@@ -178,12 +178,19 @@ String fixTvBoxRelativeRefs(String base, String data) {
 /// Strips local go-proxy wrappers (ports 10078/10079) that configs carry
 /// for the Android player: Base64 `/p/...` paths, `/dovi/` query targets
 /// and plain `/<mode>/<ttl>/<proxy>/<target>` suffixes.
+///
+/// Never strips SwipeFlow's own built-in TVBox loopback proxy
+/// (`http://127.0.0.1:<port>/proxy?...`): that URL is meant to reach the
+/// app's local spider proxy server, not an external go-proxy wrapper.
 String unwrapTvBoxLocalProxyUrl(String raw) {
   final value = raw.trim();
   if (!isTvBoxHttpUrl(value)) return raw;
   final uri = Uri.tryParse(value);
   if (uri == null || !_isLoopbackHost(uri.host)) return raw;
   if (uri.port != 10078 && uri.port != 10079) return raw;
+  // Our own built-in /proxy path must pass through untouched even if the
+  // ephemeral port happens to match a known go-proxy port.
+  if (uri.path == '/proxy' || uri.path.startsWith('/proxy/')) return raw;
   final segments = uri.pathSegments;
   if (segments.length >= 5 && segments[0] == 'p') {
     final decoded = decodeBase64Loose(segments[4]);

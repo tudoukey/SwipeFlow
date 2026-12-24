@@ -2,7 +2,10 @@ package com.github.catvod.crawler;
 
 import android.app.Activity;
 import android.content.Context;
+import android.net.Uri;
 
+import com.github.catvod.Proxy;
+import com.github.catvod.Runtime;
 import com.github.catvod.net.Net;
 import com.github.catvod.utils.Dialog;
 import com.github.catvod.utils.Js;
@@ -10,6 +13,7 @@ import com.github.catvod.utils.Local;
 
 import org.json.JSONObject;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,19 +52,39 @@ public abstract class Spider implements AutoCloseable {
     }
 
     public Activity getActivity() {
-        return null;
+        return Runtime.activity();
     }
 
     public String proxyUrl() {
-        return "";
+        return proxyUrl(Collections.<String, String>emptyMap());
     }
 
     public String proxyUrl(Map<String, String> params) {
-        return "";
+        return proxyUrl(params, true);
     }
 
+    /**
+     * Real URL of the built-in local /proxy server for this JAR site,
+     * routed with do=jar and siteKey so the host knows which spider to call.
+     */
     public String proxyUrl(Map<String, String> params, boolean local) {
-        return "";
+        Map<String, String> values = params == null ? Collections.<String, String>emptyMap() : params;
+        Uri.Builder url = Uri.parse(Proxy.getUrl(local)).buildUpon();
+        url.appendQueryParameter("do", "jar");
+        url.appendQueryParameter("siteKey", siteKey == null ? "" : siteKey);
+        for (Map.Entry<String, String> entry : values.entrySet()) {
+            Object key = entry.getKey();
+            Object value = entry.getValue();
+            if (!(key instanceof String) || !(value instanceof String)) {
+                throw new IllegalArgumentException("Proxy parameters require string keys and values");
+            }
+            String name = (String) key;
+            if ("do".equals(name) || "siteKey".equals(name)) {
+                throw new IllegalArgumentException("Reserved proxy parameter");
+            }
+            url.appendQueryParameter(name, (String) value);
+        }
+        return url.build().toString();
     }
 
     public String danmakuUrl(String id) {

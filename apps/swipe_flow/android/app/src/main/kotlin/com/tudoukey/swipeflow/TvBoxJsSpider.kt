@@ -56,6 +56,7 @@ class TvBoxJsSpider(
     private var quickJs: QuickJs? = null
     private var initialized = false
 
+    @Synchronized
     fun call(action: String, params: Map<String, String>, vipFlags: List<String> = emptyList()): String {
         val js = quickJs ?: create().also { quickJs = it }
         if (!initialized) {
@@ -73,6 +74,20 @@ class TvBoxJsSpider(
         return eval(js, code)
     }
 
+    /** Calls the script's proxy(params) entry, used by the local /proxy server. */
+    @Synchronized
+    fun proxy(params: Map<String, String>): String {
+        val js = quickJs ?: create().also { quickJs = it }
+        if (!initialized) {
+            initialized = true
+            eval(js, "__initSpider(${JSONObject.quote(ext)})")
+        }
+        val args = JSONObject()
+        params.forEach { (k, v) -> args.put(k, v) }
+        return eval(js, "__dispatchProxy(${JSONObject.quote(args.toString())})")
+    }
+
+    @Synchronized
     fun destroy() {
         runCatching { quickJs?.close() }
         quickJs = null
@@ -277,6 +292,18 @@ class TvBoxJsSpider(
                 "hmac" -> hostHmac(args)
                 "base64" -> hostBase64(args)
                 "html" -> hostHtml(args)
+                "proxyUrl" -> {
+                    val raw = args.optJSONObject("params")
+                    val map = LinkedHashMap<String, String>()
+                    if (raw != null) {
+                        val keys = raw.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            map[key] = raw.optString(key)
+                        }
+                    }
+                    JSONObject().put("value", proxyUrl(map, args.optBoolean("local", true))).toString()
+                }
                 else -> JSONObject().put("error", "unknown host call $name").toString()
             }
         } catch (e: Throwable) {
@@ -285,6 +312,19 @@ class TvBoxJsSpider(
     }
 
     private fun prefs() = context.getSharedPreferences("tvbox_js_local", Context.MODE_PRIVATE)
+
+    /** Real local /proxy URL for this JS site, routed with do=js&siteKey=... */
+    private fun proxyUrl(params: Map<String, String>, local: Boolean): String {
+        val base = com.github.catvod.Proxy.getUrl(local)
+        val builder = android.net.Uri.parse(base).buildUpon()
+        builder.appendQueryParameter("do", "js")
+        builder.appendQueryParameter("siteKey", siteKey)
+        for ((key, value) in params) {
+            if (key == "do" || key == "siteKey") continue
+            builder.appendQueryParameter(key, value)
+        }
+        return builder.build().toString()
+    }
 
     private fun hostReq(args: JSONObject): String {
         val url = args.optString("url").trim()
@@ -837,6 +877,16 @@ class TvBoxJsSpider(
               debug: function () {}
             };
             globalThis.print = globalThis.console.log;
+            globalThis.proxyUrl = function (params, local) {
+              params = params || {};
+              var clean = {};
+              Object.keys(params).forEach(function (k) {
+                if (k === 'do' || k === 'siteKey') throw new TypeError('Proxy parameters cannot override routing');
+                clean[k] = String(params[k]);
+              });
+              return __host('proxyUrl', {params: clean, local: local !== false}).value;
+            };
+            globalThis.getProxyUrl = function (params) { return globalThis.proxyUrl(params || {}, true); };
             globalThis.local = {
               get: function (key, def) {
                 var v = __host('localGet', {key: String(key)}).value;
@@ -1811,6 +1861,15 @@ globalThis.jsp = globalThis.jsp || {pdfh: pdfh, pdfa: pdfa, pd: pd};
               } else {
                 throw new Error('unknown spider action ' + action);
               }
+              if (result === null || result === undefined) return '';
+              return typeof result === 'string' ? result : JSON.stringify(result);
+            };
+            globalThis.__dispatchProxy = async function (argsJson) {
+              var args = JSON.parse(argsJson || '{}');
+              var fn = __spiderFn('proxy');
+              if (!fn) fn = __spiderFn('localProxy');
+              if (!fn) throw new Error('JS 脚本没有 proxy 入口');
+              var result = await fn(args);
               if (result === null || result === undefined) return '';
               return typeof result === 'string' ? result : JSON.stringify(result);
             };

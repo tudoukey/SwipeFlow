@@ -36,6 +36,7 @@ class TvBoxPySpider(
 ) {
     private var instance: PyObject? = null
 
+    @Synchronized
     fun call(action: String, params: Map<String, String>, vipFlags: List<String> = emptyList()): String {
         val spider = instance ?: create().also { instance = it }
         val args = JSONObject()
@@ -53,6 +54,20 @@ class TvBoxPySpider(
         }
     }
 
+    /** Calls the script's proxy(params) entry, used by the local /proxy server. */
+    @Synchronized
+    fun proxy(params: Map<String, String>): String {
+        val spider = instance ?: create().also { instance = it }
+        val args = JSONObject()
+        params.forEach { (k, v) -> args.put(k, v) }
+        return try {
+            hostModule().callAttr("proxy", spider, args.toString())?.toString() ?: ""
+        } catch (e: PyException) {
+            throw IllegalStateException(readable(e), e)
+        }
+    }
+
+    @Synchronized
     fun destroy() {
         runCatching { instance?.callAttr("destroy") }
         instance = null

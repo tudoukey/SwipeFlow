@@ -159,6 +159,7 @@ dependencies {
     // (the catvod runtime surface), so the app provides them.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.11.0")
+    implementation("com.google.guava:guava:33.3.1-android")
     implementation("org.jsoup:jsoup:1.18.1")
     // TVBox type-3 JS spider host: drpy/catvod scripts run in QuickJS
     // (dokar3/quickjs-kt, Apache-2.0; QuickJS itself MIT).

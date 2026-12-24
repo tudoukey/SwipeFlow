@@ -16,6 +16,7 @@ import threading
 
 import requests
 import urllib3
+from urllib.parse import urlencode
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -100,6 +101,11 @@ class Spider:
     def localProxy(self, param):
         return [404, "text/plain", "", {}]
 
+    def proxy(self, params):
+        # Older TVBox PY spiders override localProxy; newer ones override
+        # proxy directly. Route the new entry to the old one by default.
+        return self.localProxy(params)
+
     def isVideoFormat(self, url):
         return bool(re.search(r"\.(m3u8|mp4|flv|mkv|avi|mov|ts)(\?|$)", url or "", re.I))
 
@@ -159,10 +165,29 @@ class Spider:
 
     # ------------------------------------------------------------ misc
 
-    def getProxyUrl(self, local=True):
-        # No local proxy server in this host; spiders that need one
-        # get an empty prefix and their direct URLs are used.
-        return ""
+    def proxyUrl(self, params=None, local=True):
+        params = {} if params is None else params
+        if not isinstance(params, dict):
+            raise TypeError("Proxy parameters require a dict with string keys and values")
+        if not isinstance(local, bool):
+            raise TypeError("Proxy local flag requires a boolean")
+        clean = {}
+        for key, value in params.items():
+            if not isinstance(key, str) or not isinstance(value, str):
+                raise TypeError("Proxy parameters require a dict with string keys and values")
+            if key in ("do", "siteKey"):
+                raise ValueError("Reserved proxy parameter")
+            clean[key] = value
+        host = HOST.get("proxy_url")
+        if callable(host):
+            return host(clean, bool(local))
+        from com.github.catvod import Proxy
+        url = str(Proxy.getUrl(bool(local)))
+        query = urlencode({"do": "py", "siteKey": self.siteKey, **clean})
+        return url + "?" + query
+
+    def getProxyUrl(self, local=True, params=None):
+        return self.proxyUrl(params or {}, bool(local))
 
     def log(self, msg):
         print("[tvbox-py] %s" % (msg,))

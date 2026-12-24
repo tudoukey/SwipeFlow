@@ -79,6 +79,15 @@ void main() {
         'https://cdn.example.com/a.m3u8',
       );
     });
+
+    test('built-in loopback proxy URLs are never unwrapped', () {
+      const builtIn =
+          'http://127.0.0.1:10079/proxy?do=jar&siteKey=demo&url=https%3A%2F%2Fcdn.example.com%2Fa.m3u8';
+      expect(unwrapTvBoxLocalProxyUrl(builtIn), builtIn);
+      const otherPort =
+          'http://127.0.0.1:43210/proxy?do=js&siteKey=demo&url=https%3A%2F%2Fcdn.example.com%2Fa.m3u8';
+      expect(unwrapTvBoxLocalProxyUrl(otherPort), otherPort);
+    });
   });
 
   TvBoxClient clientWith(

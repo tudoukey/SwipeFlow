@@ -8,14 +8,18 @@ instantiated and initialised with the site ext, and each action
 spider method, returning the same JSON text JAR/JS spiders return.
 """
 
+import base64
 import json
 import types
+from urllib.parse import urlencode
 
 from base import spider as base_spider
 
 
 def create_spider(source, ext, site_key, files_dir):
     base_spider.HOST["dir"] = files_dir or ""
+    base_spider.HOST["proxy_url"] = lambda params, local=True: proxy_url(
+        site_key, params, local)
     module = types.ModuleType("tvbox_py_site_" + _safe(site_key))
     module.__dict__["__name__"] = module.__name__
     code = compile(source, "<tvbox-py:%s>" % site_key, "exec")
@@ -27,6 +31,20 @@ def create_spider(source, ext, site_key, files_dir):
     instance.siteKey = site_key
     instance.init(ext or "")
     return instance
+
+
+def proxy_url(site_key, params=None, local=True):
+    """Host-side builder for the built-in local /proxy URL (do=py)."""
+    clean = {}
+    for key, value in (params or {}).items():
+        key = str(key)
+        if key in ("do", "siteKey"):
+            raise ValueError("Reserved proxy parameter")
+        clean[key] = str(value)
+    from com.github.catvod import Proxy
+    url = str(Proxy.getUrl(bool(local)))
+    query = urlencode({"do": "py", "siteKey": site_key, **clean})
+    return url + "?" + query
 
 
 def dispatch(instance, action, args_json):
@@ -72,6 +90,68 @@ def dispatch(instance, action, args_json):
     if isinstance(result, str):
         return result
     return json.dumps(result, ensure_ascii=False)
+
+
+def proxy(instance, params_json):
+    """Calls the site's proxy(params) (or localProxy) and encodes its
+    response as a JSON envelope this host's Kotlin side adapts into HTTP."""
+    raw_params = json.loads(params_json or "{}")
+    params = {}
+    if isinstance(raw_params, dict):
+        params = {str(k): "" if v is None else str(v) for k, v in raw_params.items()}
+    method = getattr(instance, "proxy", None)
+    if not callable(method):
+        method = getattr(instance, "localProxy", None)
+    if not callable(method):
+        raise RuntimeError("PY 脚本没有 proxy 入口")
+    result = method(params)
+    if result is None:
+        return ""
+    if isinstance(result, (list, tuple)):
+        return json.dumps(_proxy_envelope(result), ensure_ascii=False)
+    if isinstance(result, dict):
+        return json.dumps(result, ensure_ascii=False)
+    if isinstance(result, str):
+        return result
+    return json.dumps(result, ensure_ascii=False)
+
+
+def _proxy_envelope(result):
+    if len(result) < 3:
+        raise RuntimeError("Proxy response requires status, MIME and body")
+    code = int(result[0])
+    mime = str(result[1] or "application/octet-stream")
+    body = result[2]
+    headers = result[3] if len(result) > 3 and result[3] is not None else {}
+    out = {"code": code, "mime": mime, "headers": _proxy_headers(headers)}
+    if isinstance(body, (bytes, bytearray)):
+        out["base64"] = base64.b64encode(bytes(body)).decode("ascii")
+    elif isinstance(body, str):
+        out["content"] = body
+    elif hasattr(body, "read") and callable(body.read):
+        data = body.read()
+        if isinstance(data, str):
+            out["content"] = data
+        else:
+            out["base64"] = base64.b64encode(bytes(data or b"")).decode("ascii")
+    elif isinstance(body, (dict, list)):
+        out["content"] = json.dumps(body, ensure_ascii=False)
+    elif body is None:
+        out["content"] = ""
+    else:
+        out["content"] = str(body)
+    return out
+
+
+def _proxy_headers(headers):
+    out = {}
+    if isinstance(headers, dict):
+        for key, value in headers.items():
+            if isinstance(value, (list, tuple)):
+                out[str(key)] = ", ".join(str(item) for item in value)
+            elif value is not None:
+                out[str(key)] = str(value)
+    return out
 
 
 def _empty_list(result):
