@@ -139,6 +139,12 @@ abstract final class Settings {
   /// free keyless sources.
   static const StringSetting tmdbApiKey = _AppSettings.tmdbApiKey;
 
+  /// Android's system-wide animated floating mascot overlay (6.2.1+6037).
+  static const BoolSetting floatingMascotEnabled = _AppSettings.floatingMascotEnabled;
+
+  /// Which mascot the floating overlay shows (`pink`, `cat` or `cycle`).
+  static const StringSetting floatingMascotStyle = _AppSettings.floatingMascotStyle;
+
   // ---- favorite (favorite_room_controller.dart:16-24) ----
   /// Platforms shown on the home tabs, in order.
   static const StringListSetting hotAreasList = _AppSettings.hotAreasList;

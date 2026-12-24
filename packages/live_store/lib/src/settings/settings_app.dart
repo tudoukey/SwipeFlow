@@ -208,6 +208,24 @@ abstract final class _AppSettings {
   /// settings so it follows backups and can be cleared in one tap.
   static const tmdbApiKey = StringSetting('tmdbApiKey', section: 'app', defaultValue: '');
 
+  /// Android's system-wide animated floating mascot overlay (6.2.1+6037);
+  /// off by default: it floats over other apps and needs the overlay
+  /// permission when turned on.
+  static const floatingMascotEnabled = BoolSetting(
+    'floatingMascotEnabled',
+    section: 'app',
+    defaultValue: false,
+  );
+
+  /// Which mascot the floating overlay shows: `pink` (粉发小女孩), `cat`
+  /// (玻璃耳机小猫) or `cycle` (both take turns every 3 minutes).
+  static const floatingMascotStyle = StringSetting(
+    'floatingMascotStyle',
+    section: 'app',
+    defaultValue: 'cycle',
+    allowed: {'pink', 'cat', 'cycle'},
+  );
+
   // ---- favorite (favorite_room_controller.dart:16-24) ----
 
   /// Platforms shown on the home tabs, in order.
@@ -325,6 +343,8 @@ abstract final class _AppSettings {
     detectClipboardRooms,
     twitchLanguages,
     tmdbApiKey,
+    floatingMascotEnabled,
+    floatingMascotStyle,
     hotAreasList,
     preferPlatform,
     historyLimit,

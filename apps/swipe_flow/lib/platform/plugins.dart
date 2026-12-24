@@ -24,6 +24,7 @@ import 'package:swipe_flow/features/settings/data_tools.dart';
 import 'package:swipe_flow/features/settings/font_manager_page.dart';
 import 'package:swipe_flow/i18n/i18n.dart';
 import 'package:swipe_flow/platform/directory_picker_path.dart';
+import 'package:swipe_flow/platform/floating_mascot.dart';
 import 'package:swipe_flow/platform/overlay_window.dart';
 import 'package:swipe_flow/routes/app_navigator.dart';
 import 'package:swipe_flow/shared/background/custom_background.dart';
@@ -60,6 +61,9 @@ void installPluginHooks(AppServices services) {
   unawaited(InAppWeb.detect().then((value) => InAppWeb.available = value));
   // The app's floating window over other apps (A07.25).
   OverlayWindow.start();
+  // The system-wide floating mascot (6.2.1+6037): shown when its switch is
+  // on and the overlay permission given, on start and every return.
+  FloatingMascot.follow(services.store.settings);
 }
 
 /// The page hooks that are providers (`ProviderScope.overrides` in `main`):

@@ -7,6 +7,7 @@ import 'package:swipe_flow/features/settings/audience_pages.dart';
 import 'package:swipe_flow/features/settings/background_guide_tiles.dart';
 import 'package:swipe_flow/features/settings/custom_background_page.dart';
 import 'package:swipe_flow/features/settings/data_tools.dart';
+import 'package:swipe_flow/features/settings/floating_mascot_tiles.dart';
 import 'package:swipe_flow/features/settings/live_alert_tiles.dart';
 import 'package:swipe_flow/features/settings/playback_hud_page.dart';
 import 'package:swipe_flow/features/settings/playback_tiles.dart';

@@ -273,6 +273,10 @@ class MainActivity : AudioServiceActivity() {
         if (!flutterEngine.plugins.has(TvBoxSpiderPlugin::class.java)) {
             flutterEngine.plugins.add(TvBoxSpiderPlugin())
         }
+        // 桌面动态挂件: the system-wide floating mascot overlay (6.2.1+6037).
+        if (!flutterEngine.plugins.has(FloatingMascotPlugin::class.java)) {
+            flutterEngine.plugins.add(FloatingMascotPlugin())
+        }
         // Installing update packages and the local-network permission (M12.4).
         if (!flutterEngine.plugins.has(SystemAccessPlugin::class.java)) {
             flutterEngine.plugins.add(SystemAccessPlugin())

@@ -127,6 +127,13 @@
       android:exported="false"
       android:foregroundServiceType="dataSync"
       android:stopWithTask="false" />
+    <!-- 桌面动态挂件 (6.2.1+6037): the system-wide floating mascot overlay.
+         A quiet dataSync notification keeps the process alive while the
+         mascot floats over other apps. -->
+    <service android:name=".FloatingMascotService"
+      android:exported="false"
+      android:foregroundServiceType="dataSync"
+      android:stopWithTask="false" />
   </application>
   <!-- Televisions (M14.1): the same app installs on Android TV and shows its TV
        interface there. Nothing here is required, so phones are unaffected. The

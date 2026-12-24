@@ -38,6 +38,26 @@ void _addGeneralNetworkAndData(_Catalog c) {
       keywords: ['Hz', '帧率', 'frame rate'],
       when: _android,
     )
+    // 6.2.1+6037: the system-wide animated floating mascot (Android overlay,
+    // off by default), with its style chips right under the switch.
+    ..add(
+      'floating_mascot',
+      'floating_mascot',
+      (context, entry) => FloatingMascotTile(entry: entry),
+      desc: 'floating_mascot_desc',
+      settings: [Settings.floatingMascotEnabled],
+      keywords: ['挂件', '悬浮', '桌面', '小精灵', 'mascot', 'overlay', 'floating'],
+      when: _android,
+    )
+    ..add(
+      'floating_mascot_style',
+      'floating_mascot_style',
+      (context, entry) => FloatingMascotStyleTile(entry: entry),
+      desc: 'floating_mascot_style_desc',
+      settings: [Settings.floatingMascotStyle],
+      keywords: ['挂件', '样式', '粉发', '小猫', 'mascot', 'style'],
+      when: _android,
+    )
     ..group = 'settings_group_launch'
     ..add(
       'startup',

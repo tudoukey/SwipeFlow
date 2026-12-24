@@ -373,6 +373,8 @@ const Map<String, Object> newInV4 = {
   'webdavAutoBackupFolder': 'swipeflow', // J04.2
   'webdavAutoBackupKeep': 7, // J04.2
   'webdavAutoBackupIncludeAccounts': false, // J04.2: as manual uploads
+  'floatingMascotEnabled': false, // 6.2.1+6037: the floating mascot overlay is opt-in
+  'floatingMascotStyle': 'cycle', // 6.2.1+6037: both mascots take turns
 };
 
 /// The range of every number setting: 3.x's clamps on start and on a backup
