@@ -1,6 +1,44 @@
 [
   {
     "version": "6.2.1",
+    "build_number": 6035,
+    "title": "刷流 SwipeFlow v6.2.1（构建 6035 · 测试版）",
+    "date": "2026-12-24",
+    "github": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6035",
+    "author": {
+      "name": "tudoukey",
+      "avatar": "https://github.com/tudoukey.png"
+    },
+    "changelog": "# 刷流 SwipeFlow 6.2.1（构建 6035 · 测试版）\n\n- 对应 Android #128 构建，提交 39183a1。\n- fix(tvbox): correct Dart cast syntax in WebView sniffer bridge (6.2.1+6035)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。\n",
+    "files": [
+      {
+        "name": "SwipeFlow-6.2.1-6035-android-arm64-v8a-release.apk",
+        "size": "154.40mb",
+        "downloads": 0,
+        "url": "https://github.com/tudoukey/SwipeFlow/releases/download/v6.2.1+6035/SwipeFlow-6.2.1-6035-android-arm64-v8a-release.apk",
+        "size_bytes": 161903289,
+        "sha256": "d73bce43ea0599cc3b69d32d8fb9712c070c34fbe9420c112f7b456043ff4778"
+      },
+      {
+        "name": "SwipeFlow-6.2.1-6035-android-armeabi-v7a-release.apk",
+        "size": "128.10mb",
+        "downloads": 0,
+        "url": "https://github.com/tudoukey/SwipeFlow/releases/download/v6.2.1+6035/SwipeFlow-6.2.1-6035-android-armeabi-v7a-release.apk",
+        "size_bytes": 134320035,
+        "sha256": "a7e73ae2a6fe830fbeb1172f15c568125d8207f8a9b1c8f4eb10ca95cfa2931d"
+      },
+      {
+        "name": "SwipeFlow-6.2.1-6035-android-x86_64-release.apk",
+        "size": "165.84mb",
+        "downloads": 0,
+        "url": "https://github.com/tudoukey/SwipeFlow/releases/download/v6.2.1+6035/SwipeFlow-6.2.1-6035-android-x86_64-release.apk",
+        "size_bytes": 173900166,
+        "sha256": "87d4aefe6316807b405a582d1de8309ef2152335ad2c3d3043a78cc536182a75"
+      }
+    ]
+  },
+  {
+    "version": "6.2.1",
     "build_number": 6034,
     "title": "刷流 SwipeFlow v6.2.1（构建 6034 · 测试版）",
     "date": "2026-12-24",
