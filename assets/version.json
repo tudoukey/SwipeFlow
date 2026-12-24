@@ -1,10 +1,10 @@
 {
   "version": "6.2.1",
-  "build_number": 6036,
-  "version_num": 602106036,
-  "version_desc": "- 对应 Android #129 构建，提交 ccbfb52。\n- fix(tvbox): bound detail fallback timeouts and upgrade FilmCover for trust-all TLS & data URI posters (6.2.1+6036)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+  "build_number": 6037,
+  "version_num": 602106037,
+  "version_desc": "- 对应 Android #131 构建，提交 debd6ff。\n- fix(android): drop unsupported Notification.Builder.setSilent call in floating mascot (6.2.1+6037)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
   "prerelease": true,
-  "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6036",
+  "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6037",
   "android_abis": [
     "arm64-v8a",
     "armeabi-v7a",
@@ -13,11 +13,11 @@
   "platforms": {
     "android": {
       "version": "6.2.1",
-      "build_number": 6036,
-      "version_num": 602106036,
-      "version_desc": "- 对应 Android #129 构建，提交 ccbfb52。\n- fix(tvbox): bound detail fallback timeouts and upgrade FilmCover for trust-all TLS & data URI posters (6.2.1+6036)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+      "build_number": 6037,
+      "version_num": 602106037,
+      "version_desc": "- 对应 Android #131 构建，提交 debd6ff。\n- fix(android): drop unsupported Notification.Builder.setSilent call in floating mascot (6.2.1+6037)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
       "prerelease": true,
-      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6036",
+      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6037",
       "android_abis": [
         "arm64-v8a",
         "armeabi-v7a",
@@ -26,11 +26,11 @@
     },
     "windows": {
       "version": "6.2.1",
-      "build_number": 6036,
-      "version_num": 602106036,
-      "version_desc": "- 对应 Android #129 构建，提交 ccbfb52。\n- fix(tvbox): bound detail fallback timeouts and upgrade FilmCover for trust-all TLS & data URI posters (6.2.1+6036)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+      "build_number": 6037,
+      "version_num": 602106037,
+      "version_desc": "- 对应 Android #131 构建，提交 debd6ff。\n- fix(android): drop unsupported Notification.Builder.setSilent call in floating mascot (6.2.1+6037)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
       "prerelease": true,
-      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6036",
+      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6037",
       "windows_msix_available": false
     }
   },
