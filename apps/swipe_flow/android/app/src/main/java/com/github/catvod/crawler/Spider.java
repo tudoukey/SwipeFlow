@@ -79,24 +79,24 @@ public abstract class Spider implements AutoCloseable {
     }
 
     public String homeContent(boolean filter) throws Exception {
-        return "";
+        return "{\"class\":[]}";
     }
 
     public String homeVideoContent() throws Exception {
-        return "";
+        return "{\"list\":[]}";
     }
 
     public String categoryContent(String tid, String pg, boolean filter, HashMap<String, String> extend)
             throws Exception {
-        return "";
+        return "{\"list\":[]}";
     }
 
     public String detailContent(List<String> ids) throws Exception {
-        return "";
+        return "{\"list\":[]}";
     }
 
     public String searchContent(String key, boolean quick) throws Exception {
-        return "";
+        return "{\"list\":[]}";
     }
 
     public String searchContent(String key, boolean quick, String pg) throws Exception {
@@ -104,7 +104,7 @@ public abstract class Spider implements AutoCloseable {
     }
 
     public String playerContent(String flag, String id, List<String> vipFlags) throws Exception {
-        return "";
+        return "{}";
     }
 
     public String liveContent(String url) throws Exception {
@@ -124,7 +124,7 @@ public abstract class Spider implements AutoCloseable {
     }
 
     public String action(String action) throws Exception {
-        return "";
+        return "{}";
     }
 
     public AutoCloseable danmaku(String id, Consumer<JSONObject> emit) throws Exception {

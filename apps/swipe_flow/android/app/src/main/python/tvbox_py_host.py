@@ -60,7 +60,11 @@ def dispatch(instance, action, args_json):
     elif action == "search":
         result = instance.searchContent(args.get("wd", ""), False, args.get("pg", "1"))
     elif action == "play":
-        result = instance.playerContent(args.get("flag", ""), args.get("id", ""), [])
+        vip_flags = args.get("vipFlags") or []
+        if not isinstance(vip_flags, list):
+            vip_flags = [str(vip_flags)]
+        result = instance.playerContent(
+            args.get("flag", ""), args.get("id", ""), [str(flag) for flag in vip_flags])
     else:
         raise RuntimeError("unknown spider action " + action)
     if result is None:

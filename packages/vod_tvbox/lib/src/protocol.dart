@@ -281,6 +281,345 @@ Map<String, String> mergeTvBoxHeaders(Map<String, String> base, Map<String, Stri
   return out;
 }
 
+/// Whether a config host [pattern] matches [host]: exact hosts, `*`
+/// wildcards, `*.domain` wildcards and a bare `*` are accepted.
+bool tvBoxHostMatches(String pattern, String host) {
+  var p = pattern.trim().toLowerCase();
+  final h = host.trim().toLowerCase();
+  if (p.isEmpty || h.isEmpty) return false;
+  if (p.startsWith('.')) p = '*$p';
+  if (!p.contains('*')) return h == p;
+  final buffer = StringBuffer('^');
+  for (final ch in p.split('')) {
+    buffer.write(ch == '*' ? '.*' : RegExp.escape(ch));
+  }
+  buffer.write(r'$');
+  return RegExp(buffer.toString()).hasMatch(h);
+}
+
+/// Merges the headers of every root-level rule matching [host], in order.
+Map<String, String> tvBoxHeadersForHost(List<TvBoxHostHeader> rules, String host) {
+  if (rules.isEmpty || host.trim().isEmpty) return const {};
+  var out = <String, String>{};
+  for (final rule in rules) {
+    if (!tvBoxHostMatches(rule.host, host)) continue;
+    out = mergeTvBoxHeaders(out, rule.headers);
+  }
+  return out;
+}
+
+/// Resolves the proxy address configured for [host] / [url], or '' when
+/// direct.
+String tvBoxProxyForHost(List<TvBoxProxyRule> rules, String host, {String url = ''}) {
+  final h = host.trim().toLowerCase();
+  for (final rule in rules) {
+    final proxy = rule.proxy.trim();
+    if (proxy.isEmpty) continue;
+    if (rule.hosts.isEmpty && rule.urls.isEmpty) return proxy;
+    for (final pattern in rule.hosts) {
+      if (tvBoxHostMatches(pattern, h)) return proxy;
+    }
+    for (final pattern in rule.urls) {
+      final p = pattern.trim();
+      if (p.isEmpty) continue;
+      final lower = p.toLowerCase();
+      if (lower.startsWith('http://') || lower.startsWith('https://')) {
+        if (url.isNotEmpty && url.startsWith(p)) return proxy;
+        final matchedHost = Uri.tryParse(p)?.host ?? '';
+        if (matchedHost.isNotEmpty && tvBoxHostMatches(matchedHost, h)) return proxy;
+      } else if (tvBoxHostMatches(p, h)) {
+        return proxy;
+      }
+    }
+  }
+  return '';
+}
+
+List<String> _tvBoxHostStrings(Object? value) {
+  if (value is List) return cleanStrings(value);
+  final single = flexStr(value);
+  return single.isEmpty ? const [] : [single];
+}
+
+List<String> _tvBoxPatternList(Object? value) {
+  if (value is List) return cleanStrings(value);
+  final single = flexStr(value);
+  if (single.isEmpty) return const [];
+  return [for (final part in single.split(RegExp(r'[\s,]+'))) if (part.isNotEmpty) part];
+}
+
+/// Parses root-level `headers` (`[{"host": "*.a.com", "header": {...}}]`,
+/// host lists, and `{"*.a.com": {...}}` map forms).
+List<TvBoxHostHeader> parseTvBoxRootHeaders(Object? raw) {
+  Object? decoded = raw;
+  if (raw is String) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return const [];
+    if (!trimmed.startsWith('[') && !trimmed.startsWith('{')) return const [];
+    try {
+      decoded = jsonDecode(trimmed);
+    } on FormatException {
+      return const [];
+    }
+  }
+  final out = <TvBoxHostHeader>[];
+  void addRule(String host, Map<String, String> headers) {
+    final trimmed = host.trim();
+    if (trimmed.isEmpty || headers.isEmpty) return;
+    out.add(TvBoxHostHeader(host: trimmed, headers: headers));
+  }
+
+  void readEntry(Map<String, Object?> map) {
+    final rawHost = map['host'] ?? map['hosts'];
+    final hostFields = rawHost == null ? const <String>[] : _tvBoxHostStrings(rawHost);
+    final headerValue = map.containsKey('header') ? map['header'] : map['headers'];
+    final headers = parseTvBoxHeaderValue(headerValue);
+    if (hostFields.isNotEmpty && headers.isNotEmpty) {
+      for (final host in hostFields) {
+        addRule(host, headers);
+      }
+      return;
+    }
+    if (rawHost == null && headerValue == null) {
+      for (final entry in map.entries) {
+        addRule(entry.key.toString(), parseTvBoxHeaderValue(entry.value));
+      }
+    }
+  }
+
+  if (decoded is List) {
+    for (final item in decoded) {
+      final map = flexMap(item);
+      if (map != null) readEntry(map);
+    }
+  } else if (decoded is Map) {
+    final map = flexMap(decoded);
+    if (map == null) return const [];
+    if (map.containsKey('host') || map.containsKey('hosts') || map.containsKey('header') || map.containsKey('headers')) {
+      readEntry(map);
+    } else {
+      for (final entry in map.entries) {
+        addRule(entry.key.toString(), parseTvBoxHeaderValue(entry.value));
+      }
+    }
+  }
+  return out;
+}
+
+/// Parses root-level `hosts`: `domain=ip` lines, a map, or a list.
+List<TvBoxHostRule> parseTvBoxHosts(Object? raw) {
+  if (raw == null) return const [];
+  if (raw is String) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return const [];
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      try {
+        final decoded = jsonDecode(trimmed);
+        if (decoded is List || decoded is Map) return parseTvBoxHosts(decoded);
+      } on FormatException {
+        // Fall through to the line form.
+      }
+    }
+    final out = <TvBoxHostRule>[];
+    for (final line in trimmed.split(RegExp(r'[\n,;]'))) {
+      final entry = line.trim();
+      if (entry.isEmpty || entry.startsWith('#') || entry.startsWith('//')) continue;
+      var sep = entry.indexOf('=');
+      if (sep < 0) {
+        final space = RegExp(r'\s+').firstMatch(entry);
+        if (space != null) sep = space.start;
+      }
+      if (sep <= 0) continue;
+      final host = entry.substring(0, sep).trim();
+      final ip = entry.substring(sep + 1).trim();
+      if (host.isEmpty || ip.isEmpty) continue;
+      out.add(TvBoxHostRule(host: host, ip: ip));
+    }
+    return out;
+  }
+  if (raw is Map) {
+    final map = flexMap(raw);
+    if (map == null) return const [];
+    if (map.containsKey('host') || map.containsKey('domain')) {
+      final host = firstNonEmpty([flexStr(map['host']), flexStr(map['domain'])]);
+      final ip = firstNonEmpty([flexStr(map['ip']), flexStr(map['ips'])]);
+      if (host.isEmpty || ip.isEmpty) return const [];
+      return [TvBoxHostRule(host: host, ip: ip)];
+    }
+    final out = <TvBoxHostRule>[];
+    for (final entry in map.entries) {
+      final host = entry.key.toString().trim();
+      final ip = flexStr(entry.value);
+      if (host.isNotEmpty && ip.isNotEmpty) out.add(TvBoxHostRule(host: host, ip: ip));
+    }
+    return out;
+  }
+  if (raw is List) {
+    final out = <TvBoxHostRule>[];
+    for (final item in raw) {
+      if (item is String) {
+        out.addAll(parseTvBoxHosts(item));
+        continue;
+      }
+      final map = flexMap(item);
+      if (map == null) continue;
+      final host = firstNonEmpty([flexStr(map['host']), flexStr(map['domain'])]);
+      final ip = firstNonEmpty([flexStr(map['ip']), flexStr(map['ips'])]);
+      if (host.isNotEmpty && ip.isNotEmpty) out.add(TvBoxHostRule(host: host, ip: ip));
+    }
+    return out;
+  }
+  return const [];
+}
+
+/// Parses root-level `proxy`: a list of `{hosts, urls, url}` rules, a
+/// host→proxy map, `host=proxy` lines, or a single proxy address.
+List<TvBoxProxyRule> parseTvBoxProxyRules(Object? raw) {
+  if (raw == null) return const [];
+  if (raw is String) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return const [];
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      try {
+        final decoded = jsonDecode(trimmed);
+        if (decoded is List || decoded is Map) return parseTvBoxProxyRules(decoded);
+      } on FormatException {
+        // Treat it as a plain proxy address.
+      }
+    }
+    final lines = [
+      for (final line in trimmed.split(RegExp(r'[\n;]')))
+        if (line.trim().isNotEmpty) line.trim(),
+    ];
+    final out = <TvBoxProxyRule>[];
+    for (final line in lines) {
+      var sep = line.indexOf('=');
+      if (sep <= 0) sep = -1;
+      if (sep > 0 && !line.substring(0, sep).contains('://')) {
+        final host = line.substring(0, sep).trim();
+        final proxy = line.substring(sep + 1).trim();
+        if (host.isNotEmpty && proxy.isNotEmpty) {
+          out.add(TvBoxProxyRule(hosts: [host], proxy: proxy));
+        }
+      } else if (line.contains('://')) {
+        out.add(TvBoxProxyRule(proxy: line));
+      }
+    }
+    if (out.isNotEmpty) return out;
+    return [TvBoxProxyRule(proxy: trimmed)];
+  }
+  if (raw is Map) {
+    final map = flexMap(raw);
+    if (map == null) return const [];
+    final looksRule = map.containsKey('url') ||
+        map.containsKey('proxy') ||
+        map.containsKey('hosts') ||
+        map.containsKey('host') ||
+        map.containsKey('urls');
+    if (looksRule) {
+      final proxy = firstNonEmpty([
+        flexStr(map['url']),
+        flexStr(map['proxy']),
+        flexStr(map['address']),
+        flexStr(map['server']),
+      ]);
+      if (proxy.isEmpty) return const [];
+      final hosts = _tvBoxPatternList(map['hosts'] ?? map['host']);
+      final urls = _tvBoxPatternList(map['urls']);
+      return [TvBoxProxyRule(hosts: hosts, urls: urls, proxy: proxy)];
+    }
+    final out = <TvBoxProxyRule>[];
+    for (final entry in map.entries) {
+      final host = entry.key.toString().trim();
+      final proxy = flexStr(entry.value);
+      if (host.isNotEmpty && proxy.isNotEmpty) out.add(TvBoxProxyRule(hosts: [host], proxy: proxy));
+    }
+    return out;
+  }
+  if (raw is List) {
+    final out = <TvBoxProxyRule>[];
+    for (final item in raw) {
+      if (item is String) {
+        out.addAll(parseTvBoxProxyRules(item));
+        continue;
+      }
+      final map = flexMap(item);
+      if (map == null) continue;
+      final proxy = firstNonEmpty([
+        flexStr(map['url']),
+        flexStr(map['proxy']),
+        flexStr(map['address']),
+        flexStr(map['server']),
+      ]);
+      if (proxy.isEmpty) continue;
+      final hosts = _tvBoxPatternList(map['hosts'] ?? map['host']);
+      final urls = _tvBoxPatternList(map['urls']);
+      out.add(TvBoxProxyRule(hosts: hosts, urls: urls, proxy: proxy));
+    }
+    return out;
+  }
+  return const [];
+}
+
+/// Parses root-level `doh`: `[{"name", "url", "ips"}]`, a map, or a
+/// single endpoint URL.
+List<TvBoxDoh> parseTvBoxDohRules(Object? raw) {
+  if (raw == null) return const [];
+  if (raw is String) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return const [];
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      try {
+        final decoded = jsonDecode(trimmed);
+        if (decoded is List || decoded is Map) return parseTvBoxDohRules(decoded);
+      } on FormatException {
+        // Fall through to the plain URL form.
+      }
+    }
+    final out = <TvBoxDoh>[];
+    for (final part in trimmed.split(RegExp(r'[\n;,]+'))) {
+      final value = part.trim();
+      final lower = value.toLowerCase();
+      if (lower.startsWith('http://') || lower.startsWith('https://')) {
+        out.add(TvBoxDoh(url: value));
+      }
+    }
+    return out;
+  }
+  if (raw is Map) {
+    final map = flexMap(raw);
+    if (map == null) return const [];
+    if (map.containsKey('url') || map.containsKey('server')) {
+      return parseTvBoxDohRules([map]);
+    }
+    final out = <TvBoxDoh>[];
+    for (final entry in map.entries) {
+      final url = flexStr(entry.value);
+      if (url.isNotEmpty) out.add(TvBoxDoh(name: entry.key.toString(), url: url));
+    }
+    return out;
+  }
+  if (raw is List) {
+    final out = <TvBoxDoh>[];
+    for (final item in raw) {
+      if (item is String) {
+        final value = item.trim();
+        if (value.isNotEmpty) out.add(TvBoxDoh(url: value));
+        continue;
+      }
+      final map = flexMap(item);
+      if (map == null) continue;
+      final url = firstNonEmpty([flexStr(map['url']), flexStr(map['server'])]);
+      if (url.isEmpty) continue;
+      final ipsRaw = map['ips'] ?? map['ip'];
+      final ips = _tvBoxPatternList(ipsRaw);
+      out.add(TvBoxDoh(name: flexStr(map['name']), url: url, ips: ips));
+    }
+    return out;
+  }
+  return const [];
+}
+
 /// Splits `vod_play_from` / `vod_play_url` (`$$$` routes, `#` episodes,
 /// `name$url` pairs) into routes.
 List<TvBoxPlayRoute> parseTvBoxRoutes(String from, String urls) {

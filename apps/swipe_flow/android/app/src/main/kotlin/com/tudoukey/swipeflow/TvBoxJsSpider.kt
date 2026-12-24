@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.function
+import com.github.catvod.net.TvBoxNetConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -18,7 +19,6 @@ import org.jsoup.nodes.Element
 import java.io.File
 import java.net.ConnectException
 import java.net.SocketTimeoutException
-import java.net.URL
 import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -56,7 +56,7 @@ class TvBoxJsSpider(
     private var quickJs: QuickJs? = null
     private var initialized = false
 
-    fun call(action: String, params: Map<String, String>): String {
+    fun call(action: String, params: Map<String, String>, vipFlags: List<String> = emptyList()): String {
         val js = quickJs ?: create().also { quickJs = it }
         if (!initialized) {
             initialized = true
@@ -64,6 +64,11 @@ class TvBoxJsSpider(
         }
         val args = JSONObject()
         params.forEach { (k, v) -> args.put(k, v) }
+        if (vipFlags.isNotEmpty()) {
+            val flags = JSONArray()
+            vipFlags.forEach { flags.put(it) }
+            args.put("vipFlags", flags)
+        }
         val code = "__dispatch(${JSONObject.quote(action)}, ${JSONObject.quote(args.toString())})"
         return eval(js, code)
     }
@@ -217,27 +222,14 @@ class TvBoxJsSpider(
     }
 
     private fun download(startUrl: String): ByteArray {
-        var url = startUrl
-        repeat(6) {
-            val connection = URL(url).openConnection() as java.net.HttpURLConnection
-            connection.connectTimeout = 15000
-            connection.readTimeout = 30000
-            connection.setRequestProperty("User-Agent", UA)
-            connection.instanceFollowRedirects = false
-            val code = connection.responseCode
-            if (code in 300..399) {
-                val location = connection.getHeaderField("Location")
-                    ?: throw IllegalStateException("JS 脚本下载跳转失败（HTTP $code）")
-                url = URL(URL(url), location).toString()
-                connection.disconnect()
-                return@repeat
+        val client = TvBoxNetConfig.configure(OkHttpClient.Builder()).build()
+        val request = Request.Builder().url(startUrl).header("User-Agent", UA).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IllegalStateException("JS 脚本下载失败（HTTP ${response.code}）")
             }
-            if (code !in 200..299) {
-                throw IllegalStateException("JS 脚本下载失败（HTTP $code）")
-            }
-            return connection.inputStream.use { it.readBytes() }
+            return response.body?.bytes() ?: ByteArray(0)
         }
-        throw IllegalStateException("JS 脚本下载跳转次数过多")
     }
 
     // ------------------------------------------------------------ host
@@ -299,7 +291,7 @@ class TvBoxJsSpider(
         if (url.isEmpty()) throw IllegalArgumentException("请求地址为空")
         val opt = args.optJSONObject("opt") ?: JSONObject()
         val method = opt.optString("method", "GET").ifEmpty { "GET" }.uppercase()
-        val rawTimeout = opt.optLong("timeout", 15_000)
+        val rawTimeout = opt.optLong("timeout", 30_000)
         val timeoutMs = (if (rawTimeout in 1..99) rawTimeout * 1000 else rawTimeout).coerceIn(1_000, 60_000)
         val follow = when {
             !opt.has("redirect") || opt.isNull("redirect") -> true
@@ -310,7 +302,7 @@ class TvBoxJsSpider(
                 else -> true
             }
         }
-        val client = OkHttpClient.Builder()
+        val client = TvBoxNetConfig.configure(OkHttpClient.Builder())
             .connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
             .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
             .writeTimeout(timeoutMs, TimeUnit.MILLISECONDS)
@@ -331,7 +323,12 @@ class TvBoxJsSpider(
                 if (key.equals("User-Agent", ignoreCase = true)) hasUa = true
             }
         }
-        if (!hasUa) builder.header("User-Agent", UA)
+        if (!hasUa) {
+            val host = runCatching { java.net.URI(url).host ?: "" }.getOrDefault("")
+            val configUa = TvBoxNetConfig.headersFor(host).entries
+                .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
+            builder.header("User-Agent", configUa ?: UA)
+        }
         val data = when {
             opt.has("data") && !opt.isNull("data") -> opt.opt("data")
             opt.has("body") && !opt.isNull("body") -> opt.opt("body")
@@ -1810,7 +1807,7 @@ globalThis.jsp = globalThis.jsp || {pdfh: pdfh, pdfa: pdfa, pd: pd};
               } else if (action === 'search') {
                 result = await __spiderFn('search')(args.wd || '', false, args.pg || '1');
               } else if (action === 'play') {
-                result = await __spiderFn('play')(args.flag || '', args.id || '', []);
+                result = await __spiderFn('play')(args.flag || '', args.id || '', args.vipFlags || []);
               } else {
                 throw new Error('unknown spider action ' + action);
               }

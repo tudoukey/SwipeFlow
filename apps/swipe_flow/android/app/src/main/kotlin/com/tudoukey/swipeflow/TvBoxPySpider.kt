@@ -5,9 +5,12 @@ import com.chaquo.python.PyException
 import com.chaquo.python.PyObject
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
+import com.github.catvod.net.TvBoxNetConfig
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.URL
 import java.security.MessageDigest
 
 /**
@@ -33,10 +36,15 @@ class TvBoxPySpider(
 ) {
     private var instance: PyObject? = null
 
-    fun call(action: String, params: Map<String, String>): String {
+    fun call(action: String, params: Map<String, String>, vipFlags: List<String> = emptyList()): String {
         val spider = instance ?: create().also { instance = it }
         val args = JSONObject()
         params.forEach { (k, v) -> args.put(k, v) }
+        if (vipFlags.isNotEmpty()) {
+            val flags = JSONArray()
+            vipFlags.forEach { flags.put(it) }
+            args.put("vipFlags", flags)
+        }
         return try {
             hostModule().callAttr("dispatch", spider, action, args.toString())
                 ?.toString() ?: ""
@@ -137,34 +145,20 @@ class TvBoxPySpider(
     }
 
     private fun download(startUrl: String): ByteArray {
-        var url = startUrl
-        repeat(6) {
-            val connection = URL(url).openConnection() as java.net.HttpURLConnection
-            try {
-                connection.connectTimeout = 15_000
-                connection.readTimeout = 30_000
-                connection.instanceFollowRedirects = false
-                connection.setRequestProperty("User-Agent", UA)
-                connection.setRequestProperty("Accept", "*/*")
-                connection.setRequestProperty("Connection", "close")
-                val code = connection.responseCode
-                if (code in 300..399) {
-                    val location = connection.getHeaderField("Location")
-                        ?: throw IllegalStateException("PY 脚本下载跳转失败（HTTP $code，缺少 Location）")
-                    url = URL(URL(url), location).toString()
-                    return@repeat
-                }
-                if (code !in 200..299) {
-                    val reason = connection.responseMessage?.takeIf { it.isNotBlank() } ?: ""
-                    val suffix = if (reason.isNotEmpty()) " $reason" else ""
-                    throw IllegalStateException("PY 脚本下载失败（HTTP $code$suffix，地址：$url）")
-                }
-                return connection.inputStream.use { it.readBytes() }
-            } finally {
-                connection.disconnect()
+        val client = TvBoxNetConfig.configure(OkHttpClient.Builder()).build()
+        val request = Request.Builder().url(startUrl)
+            .header("User-Agent", UA)
+            .header("Accept", "*/*")
+            .header("Connection", "close")
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                val reason = response.message.takeIf { it.isNotBlank() } ?: ""
+                val suffix = if (reason.isNotEmpty()) " $reason" else ""
+                throw IllegalStateException("PY 脚本下载失败（HTTP ${response.code}$suffix，地址：$startUrl）")
             }
+            return response.body?.bytes() ?: ByteArray(0)
         }
-        throw IllegalStateException("PY 脚本下载跳转次数过多，请检查配置地址（$startUrl）")
     }
 
     private fun md5(text: String): String =

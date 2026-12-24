@@ -209,6 +209,65 @@ final class TvBoxParseRule {
   final Map<String, String> headers;
 }
 
+/// One host-scoped header rule from a config's root-level `headers`.
+@immutable
+final class TvBoxHostHeader {
+  /// Creates a host header rule; [host] may be `*`, a wildcard such as
+  /// `*.example.com`, or an exact host.
+  const new({required this.host, this.headers = const {}});
+
+  /// Host pattern.
+  final String host;
+
+  /// Headers injected for matching hosts.
+  final Map<String, String> headers;
+}
+
+/// One host mapping from a config's root-level `hosts`.
+@immutable
+final class TvBoxHostRule {
+  /// Creates a host mapping rule.
+  const new({required this.host, required this.ip});
+
+  /// Host or wildcard pattern.
+  final String host;
+
+  /// IP address the pattern resolves to.
+  final String ip;
+}
+
+/// One proxy rule from a config's root-level `proxy`.
+@immutable
+final class TvBoxProxyRule {
+  /// Creates a proxy rule.
+  const new({this.hosts = const [], this.urls = const [], required this.proxy});
+
+  /// Host patterns routed through [proxy]; empty with empty [urls] matches all.
+  final List<String> hosts;
+
+  /// URL prefixes (or host patterns) routed through [proxy].
+  final List<String> urls;
+
+  /// Proxy address (`http://host:port`, `socks5://host:port`, ...).
+  final String proxy;
+}
+
+/// One DNS-over-HTTPS entry from a config's root-level `doh`.
+@immutable
+final class TvBoxDoh {
+  /// Creates a DoH entry.
+  const new({this.name = '', this.url = '', this.ips = const []});
+
+  /// Display name / bootstrap host.
+  final String name;
+
+  /// DoH JSON endpoint.
+  final String url;
+
+  /// Bootstrap IPs for the DoH endpoint.
+  final List<String> ips;
+}
+
 /// Compatibility summary from loading a config.
 @immutable
 final class TvBoxLoadDiagnostics {
@@ -273,6 +332,10 @@ final class TvBoxLoadedConfig {
     this.lives = const [],
     this.parses = const [],
     this.flags = const [],
+    this.headers = const [],
+    this.hosts = const [],
+    this.proxy = const [],
+    this.doh = const [],
     this.logo = '',
     this.notice = '',
     this.wallpaper = '',
@@ -299,6 +362,18 @@ final class TvBoxLoadedConfig {
 
   /// Config-level route flags.
   final List<String> flags;
+
+  /// Root-level host-scoped header rules.
+  final List<TvBoxHostHeader> headers;
+
+  /// Root-level host → IP mappings.
+  final List<TvBoxHostRule> hosts;
+
+  /// Root-level proxy rules.
+  final List<TvBoxProxyRule> proxy;
+
+  /// Root-level DNS-over-HTTPS entries.
+  final List<TvBoxDoh> doh;
 
   /// Logo URL.
   final String logo;

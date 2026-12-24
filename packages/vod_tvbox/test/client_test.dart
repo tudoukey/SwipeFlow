@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:vod_tvbox/vod_tvbox.dart';
@@ -723,5 +724,129 @@ https://live.example.com/hunan.m3u8
     ], '测试');
     expect(hits.single.siteKey, 'cms');
     expect(hits.single.items.single.title, '测试剧');
+  });
+
+  test('root headers/hosts/proxy/doh parse and host headers merge on requests', () async {
+    final seen = <Uri, Map<String, String>>{};
+    final pushed = <Map<String, Object?>>[];
+    final client = TvBoxClient(
+      netConfigSink: (config) async {
+        pushed.add(config);
+      },
+      transport: (method, uri, headers, body) async {
+        seen[uri] = headers;
+        if (uri.host == 'cfg.example.com') {
+          return _ok(
+            jsonEncode({
+              'headers': [
+                {
+                  'host': '*.example.com',
+                  'header': {'Referer': 'https://cfg.example.com/', 'X-Root': 'yes'},
+                },
+                {
+                  'host': '*.example.com',
+                  'header': {'X-Coffee': 'tea'},
+                },
+                {
+                  'host': 'other.test',
+                  'header': {'X-Other': '1'},
+                },
+              ],
+              'hosts': 'api.example.com=1.2.3.4\ncdn.example.com=5.6.7.8',
+              'proxy': [
+                {
+                  'hosts': ['*.proxy.test'],
+                  'urls': ['https://proxied.test/api/'],
+                  'url': 'http://127.0.0.1:7890',
+                },
+              ],
+              'doh': [
+                {
+                  'name': 'dns',
+                  'url': 'https://dns.example.com/dns-query',
+                  'ips': ['1.1.1.1'],
+                },
+              ],
+              'sites': [
+                {
+                  'key': 'cms',
+                  'name': 'CMS',
+                  'type': 1,
+                  'api': 'https://api.example.com/vod/',
+                  'header': {'Referer': 'https://site-own/', 'X-Site': '1'},
+                },
+              ],
+              'flags': ['m3u8', 'json'],
+            }),
+            uri,
+          );
+        }
+        return _ok(jsonEncode({'class': <Object?>[], 'list': <Object?>[]}), uri);
+      },
+    );
+    final config = await client.loadConfig('https://cfg.example.com/config.json');
+    expect(config.headers.length, 3);
+    expect(tvBoxHostMatches('*.example.com', 'api.example.com'), isTrue);
+    expect(tvBoxHostMatches('*.example.com', 'example.com'), isFalse);
+    expect(tvBoxHostMatches('*', 'anything.test'), isTrue);
+    expect(tvBoxHostMatches('api.example.com', 'api.example.com'), isTrue);
+    expect(tvBoxHeadersForHost(config.headers, 'api.example.com')['X-Root'], 'yes');
+    expect(tvBoxHeadersForHost(config.headers, 'api.example.com')['X-Coffee'], 'tea');
+    expect(tvBoxHeadersForHost(config.headers, 'nope.test'), isEmpty);
+    expect(config.hosts.map((h) => '${h.host}=${h.ip}'), ['api.example.com=1.2.3.4', 'cdn.example.com=5.6.7.8']);
+    expect(config.proxy.single.proxy, 'http://127.0.0.1:7890');
+    expect(tvBoxProxyForHost(config.proxy, 'sub.proxy.test'), 'http://127.0.0.1:7890');
+    expect(tvBoxProxyForHost(config.proxy, 'a.test', url: 'https://proxied.test/api/list'), 'http://127.0.0.1:7890');
+    expect(tvBoxProxyForHost(config.proxy, 'a.test'), '');
+    expect(config.doh.single.url, 'https://dns.example.com/dns-query');
+    expect(config.doh.single.ips, ['1.1.1.1']);
+    expect(pushed.single['hosts'], {'api.example.com': '1.2.3.4', 'cdn.example.com': '5.6.7.8'});
+
+    await client.home(config.sites.single);
+    final apiUri = seen.keys.firstWhere((u) => u.host == 'api.example.com');
+    final apiHeaders = seen[apiUri]!;
+    expect(apiHeaders['X-Root'], 'yes');
+    expect(apiHeaders['X-Coffee'], 'tea');
+    expect(apiHeaders['Referer'], 'https://site-own/');
+    expect(apiHeaders['X-Site'], '1');
+    expect(apiHeaders.containsKey('X-Other'), isFalse);
+    // Map-shaped root headers are accepted too.
+    final mapHeaders = parseTvBoxRootHeaders({
+      '*.map.test': {'Referer': 'https://map.test/'},
+    });
+    expect(mapHeaders.single.host, '*.map.test');
+    expect(mapHeaders.single.headers['Referer'], 'https://map.test/');
+  });
+
+  test('play passes config flags as vipFlags to the spider host', () async {
+    Map<String, Object?>? playArgs;
+    final client = TvBoxClient(
+      spiderHost: (site, action, args) async {
+        if (action == 'play') playArgs = args;
+        return jsonEncode({'url': 'https://cdn.example.com/1.m3u8', 'parse': 0});
+      },
+    );
+    final config = await client.parseTextConfig(
+      jsonEncode({
+        'flags': ['m3u8', 'json'],
+        'sites': [
+          {'key': 'jar', 'name': 'JAR', 'type': 3, 'api': 'csp_Wogg', 'jar': 'https://x.example.com/s.jar'},
+        ],
+      }),
+    );
+    final play = await client.play(config.sites.single, 'm3u8', 'ep-1');
+    expect(play.url, 'https://cdn.example.com/1.m3u8');
+    expect(playArgs!['flag'], 'm3u8');
+    expect(playArgs!['id'], 'ep-1');
+    expect(playArgs!['vipFlags'], ['m3u8', 'json']);
+  });
+
+  test('deflate bodies inflate in raw and zlib shapes', () {
+    final source = utf8.encode('{"list":[1,2,3]}');
+    final raw = ZLibEncoder(raw: true).convert(source);
+    final zlib = ZLibEncoder().convert(source);
+    expect(utf8.decode(decodeTvBoxDeflateBody(raw)!), '{"list":[1,2,3]}');
+    expect(utf8.decode(decodeTvBoxDeflateBody(zlib)!), '{"list":[1,2,3]}');
+    expect(decodeTvBoxDeflateBody(utf8.encode('not deflate')), isNull);
   });
 }

@@ -3,7 +3,6 @@ package com.github.catvod.utils;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
 import okhttp3.FormBody;
 import okhttp3.Headers;
@@ -19,11 +18,7 @@ import okhttp3.Response;
  */
 public class OkHttp {
 
-    private static final OkHttpClient CLIENT = new OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
-            .build();
+    private static final OkHttpClient CLIENT = com.github.catvod.net.TvBoxNetConfig.configure(new OkHttpClient.Builder()).build();
 
     public static OkHttpClient client() {
         return CLIENT;

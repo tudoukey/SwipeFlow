@@ -18,8 +18,26 @@ typedef TvBoxTransport = Future<({int status, Map<String, String> headers, Strin
 /// Runs one type 3 JAR spider action on the platform host (Android
 /// DexClassLoader, the TVBoxOSC/FongMi approach) and returns the
 /// spider's JSON string. [action] is one of home/category/detail/
-/// search/play; [args] carries tid/pg/wd/ids/flag/id as strings.
-typedef TvBoxSpiderHost = Future<String> Function(TvBoxSite site, String action, Map<String, String> args);
+/// search/play; [args] carries tid/pg/wd/ids/flag/id as strings and the
+/// config route flags as a `vipFlags` list for play.
+typedef TvBoxSpiderHost = Future<String> Function(TvBoxSite site, String action, Map<String, Object?> args);
+
+/// Pushes the loaded config's root network options (headers, hosts,
+/// proxy, doh) to the platform host.
+typedef TvBoxNetConfigSink = Future<void> Function(Map<String, Object?> config);
+
+/// Decompresses a deflate-encoded body, accepting both raw deflate and
+/// zlib-wrapped bytes; null when neither shape inflates.
+List<int>? decodeTvBoxDeflateBody(List<int> bytes) {
+  for (final raw in const [true, false]) {
+    try {
+      return ZLibDecoder(raw: raw).convert(bytes);
+    } on Object {
+      // Try the other deflate shape.
+    }
+  }
+  return null;
+}
 
 /// Why a TVBox operation failed.
 enum TvBoxErrorKind {
@@ -118,15 +136,27 @@ final class TvBoxClient {
     TvBoxTransport? transport,
     String userAgent = tvBoxUserAgent,
     TvBoxSpiderHost? spiderHost,
+    TvBoxNetConfigSink? netConfigSink,
     String Function()? tmdbApiKey,
-  }) : _transport = transport ?? _ioTransport,
+  }) : _injectedTransport = transport,
        _spiderHost = spiderHost,
+       _netConfigSink = netConfigSink,
        _tmdbApiKey = tmdbApiKey,
        _userAgent = userAgent.trim().isEmpty ? tvBoxUserAgent : userAgent.trim();
 
-  final TvBoxTransport _transport;
+  final TvBoxTransport? _injectedTransport;
   final TvBoxSpiderHost? _spiderHost;
+  final TvBoxNetConfigSink? _netConfigSink;
   final String Function()? _tmdbApiKey;
+
+  TvBoxTransport get _transport => _injectedTransport ?? _defaultTransport;
+
+  Future<({int status, Map<String, String> headers, String body, Uri finalUri})> _defaultTransport(
+    String method,
+    Uri uri,
+    Map<String, String> headers,
+    String? body,
+  ) => _ioTransport(method, uri, headers, body, proxyRules: _proxyRules);
 
   /// Whether type 3 JAR (`csp_`) sites can run on this platform.
   bool get jarSpiderSupported => _spiderHost != null;
@@ -159,9 +189,58 @@ final class TvBoxClient {
   );
   final String _userAgent;
   List<TvBoxParseRule> _parses = const [];
+  List<String> _flags = const [];
+  List<TvBoxHostHeader> _rootHeaders = const [];
+  List<TvBoxProxyRule> _proxyRules = const [];
 
   /// Parse rules from the last loaded config, used by [play].
   List<TvBoxParseRule> get parses => _parses;
+
+  void _applyConfig(TvBoxLoadedConfig config) {
+    _parses = config.parses;
+    _flags = config.flags;
+    _rootHeaders = config.headers;
+    _proxyRules = config.proxy;
+  }
+
+  Map<String, Object?> _netConfigPayload(TvBoxLoadedConfig config) => {
+    'headers': [
+      for (final rule in config.headers) {'host': rule.host, 'header': rule.headers},
+    ],
+    'hosts': {
+      for (final rule in config.hosts) rule.host: rule.ip,
+    },
+    'proxy': [
+      for (final rule in config.proxy) {'hosts': rule.hosts, 'urls': rule.urls, 'url': rule.proxy},
+    ],
+    'doh': [
+      for (final rule in config.doh) {'name': rule.name, 'url': rule.url, 'ips': rule.ips},
+    ],
+  };
+
+  Future<void> _pushNetConfig(TvBoxLoadedConfig config) async {
+    final sink = _netConfigSink;
+    if (sink == null) return;
+    try {
+      await sink(_netConfigPayload(config));
+    } on Object {
+      // Best-effort: the platform host keeps its previous network options.
+    }
+  }
+
+  Map<String, String> _withConfigHeaders(String host, Map<String, String> headers) {
+    if (_rootHeaders.isEmpty || host.trim().isEmpty) return headers;
+    final matched = tvBoxHeadersForHost(_rootHeaders, host);
+    if (matched.isEmpty) return headers;
+    return mergeTvBoxHeaders(matched, headers);
+  }
+
+  Map<String, String> _configHeadersForUrl(String url) {
+    if (_rootHeaders.isEmpty) return const {};
+    final host = Uri.tryParse(url)?.host ?? '';
+    if (host.isEmpty) return const {};
+    return tvBoxHeadersForHost(_rootHeaders, host);
+  }
 
   // ------------------------------------------------------------- config
 
@@ -174,7 +253,8 @@ final class TvBoxClient {
       throw const TvBoxException(TvBoxErrorKind.emptySubscription, '还没有配置订阅地址');
     }
     final config = await _loadConfig(url, depotUrl.trim(), userAgent.trim(), 0, allowLocal: !isTvBoxHttpUrl(url));
-    _parses = config.parses;
+    _applyConfig(config);
+    await _pushNetConfig(config);
     return config;
   }
 
@@ -186,7 +266,8 @@ final class TvBoxClient {
       throw const TvBoxException(TvBoxErrorKind.emptySubscription, '还没有配置订阅地址');
     }
     final config = await _parseConfig(text, '', '', '', '', 0, allowLocal: false);
-    _parses = config.parses;
+    _applyConfig(config);
+    await _pushNetConfig(config);
     return config;
   }
 
@@ -335,6 +416,10 @@ final class TvBoxClient {
         lives: child.lives,
         parses: child.parses,
         flags: child.flags,
+        headers: child.headers,
+        hosts: child.hosts,
+        proxy: child.proxy,
+        doh: child.doh,
         logo: child.logo,
         notice: child.notice,
         wallpaper: child.wallpaper,
@@ -466,6 +551,10 @@ final class TvBoxClient {
       lives: _parseLives(flexList(root['lives']), finalUrl, allowLocal: allowLocal, defaultHeaders: defaultLiveHeaders),
       parses: parses,
       flags: cleanStrings(root['flags']),
+      headers: parseTvBoxRootHeaders(root['headers']),
+      hosts: parseTvBoxHosts(root['hosts']),
+      proxy: parseTvBoxProxyRules(root['proxy']),
+      doh: parseTvBoxDohRules(root['doh']),
       logo: resolveTvBoxRef(finalUrl, flexStr(root['logo'])),
       notice: flexStr(root['notice']),
       wallpaper: resolveTvBoxRef(finalUrl, flexStr(root['wallpaper'])),
@@ -1092,13 +1181,21 @@ final class TvBoxClient {
       final resolved = _resolveStreamUrl(result.url);
       result = _copyPlay(result, url: resolved.url, headers: mergeTvBoxHeaders(result.headers, resolved.headers));
     }
+    final finalHost = Uri.tryParse(result.url)?.host ?? '';
+    if (_rootHeaders.isNotEmpty && finalHost.isNotEmpty) {
+      result = _copyPlay(result, headers: _withConfigHeaders(finalHost, result.headers));
+    }
     return result;
   }
 
   Future<TvBoxPlayResult> _spiderPlay(TvBoxSite site, String flag, String episodeUrl) async {
     final host = _spiderHost;
     if (host == null || !(site.isJarSpider || site.isJsSpider || site.isPySpider)) throw _unsupported(site);
-    return _parsePlay(site, await host(site, 'play', {'flag': flag, 'id': episodeUrl}));
+    return _parsePlay(site, await host(site, 'play', {
+      'flag': flag,
+      'id': episodeUrl,
+      'vipFlags': _flags,
+    }));
   }
 
   TvBoxPlayResult _copyPlay(
@@ -1300,7 +1397,7 @@ final class TvBoxClient {
         )
       : TvBoxException(TvBoxErrorKind.unsupportedSite, '「${site.name}」站点类型 ${site.type.value} 暂不支持');
 
-  Future<_SiteResult> _spiderResult(TvBoxSite site, String action, Map<String, String> args) async {
+  Future<_SiteResult> _spiderResult(TvBoxSite site, String action, Map<String, Object?> args) async {
     final host = _spiderHost;
     if (host == null || !(site.isJarSpider || site.isJsSpider || site.isPySpider)) throw _unsupported(site);
     return _parseJsonResult(site, await host(site, action, args));
@@ -1538,7 +1635,10 @@ final class TvBoxClient {
 
   Map<String, String> _posterCoverHeaders(String url) {
     final referer = _posterRefererFor(url);
-    return referer.isEmpty ? const {} : {'Referer': referer};
+    final base = referer.isEmpty ? const <String, String>{} : {'Referer': referer};
+    final configHeaders = _configHeadersForUrl(url);
+    if (configHeaders.isEmpty) return base;
+    return mergeTvBoxHeaders(configHeaders, base);
   }
 
   /// Fills empty or unloadable covers (and missing scores) by title,
@@ -2241,11 +2341,12 @@ final class TvBoxClient {
     }
     final host = Uri.tryParse(value)?.host ?? '';
     if (host.contains('doubanio.com')) value = _doubanCoverUrl(value);
-    if (!headers.keys.any((k) => k.toLowerCase() == 'referer')) {
+    final mergedHeaders = _withConfigHeaders(host, headers);
+    if (!mergedHeaders.keys.any((k) => k.toLowerCase() == 'referer')) {
       final referer = _posterRefererFor(value);
-      if (referer.isNotEmpty) return (url: value, headers: {...headers, 'Referer': referer});
+      if (referer.isNotEmpty) return (url: value, headers: {...mergedHeaders, 'Referer': referer});
     }
-    return (url: value, headers: headers);
+    return (url: value, headers: mergedHeaders);
   }
 
   bool _isNoticeSite(TvBoxSite site) {
@@ -2391,7 +2492,7 @@ final class TvBoxClient {
     Map<String, String> headers, {
     String? body,
   }) async {
-    final result = await _transport(method, uri, headers, body);
+    final result = await _transport(method, uri, _withConfigHeaders(uri.host, headers), body);
     if (result.status >= 400) {
       throw TvBoxException(TvBoxErrorKind.http, '请求失败（HTTP ${result.status}，${uri.host}）', status: result.status);
     }
@@ -2402,22 +2503,44 @@ final class TvBoxClient {
     String method,
     Uri uri,
     Map<String, String> headers,
-    String? body,
-  ) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    String? body, {
+    List<TvBoxProxyRule> proxyRules = const [],
+  }) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15)
+      ..badCertificateCallback = (_, __, ___) => true;
+    if (proxyRules.isNotEmpty) {
+      client.findProxy = (target) {
+        final proxy = tvBoxProxyForHost(proxyRules, target.host, url: target.toString());
+        final hostPort = _httpProxyHostPort(proxy);
+        return hostPort.isEmpty ? 'DIRECT' : 'PROXY $hostPort';
+      };
+    }
     try {
-      final request = await client.openUrl(method, uri).timeout(const Duration(seconds: 20));
+      final request = await client.openUrl(method, uri).timeout(const Duration(seconds: 30));
       headers.forEach((name, value) {
         if (name.trim().isEmpty || name.toLowerCase() == 'accept-encoding') return;
         request.headers.set(name, value);
       });
       if (body != null) request.write(body);
       final response = await request.close().timeout(const Duration(seconds: 30));
-      final text = await response.transform(const Utf8Decoder(allowMalformed: true)).join();
       final responseHeaders = <String, String>{};
       response.headers.forEach((name, values) {
         responseHeaders[name.toLowerCase()] = values.join(name.toLowerCase() == 'set-cookie' ? '\n' : ', ');
       });
+      final collected = <int>[];
+      await response.forEach(collected.addAll).timeout(const Duration(seconds: 30));
+      var bytes = collected;
+      final encoding = responseHeaders['content-encoding']?.toLowerCase() ?? '';
+      if (encoding.contains('deflate')) {
+        final inflated = decodeTvBoxDeflateBody(bytes);
+        if (inflated != null) {
+          bytes = inflated;
+          responseHeaders.remove('content-encoding');
+          responseHeaders.remove('content-length');
+        }
+      }
+      final text = utf8.decode(bytes, allowMalformed: true);
       var finalUri = uri;
       for (final redirect in response.redirects) {
         finalUri = finalUri.resolve(redirect.location.toString());
@@ -2427,4 +2550,29 @@ final class TvBoxClient {
       client.close(force: true);
     }
   }
+}
+
+/// Parses an HTTP proxy address into `host:port` for dart:io's
+/// `findProxy`; socks and unparseable addresses stay direct.
+String _httpProxyHostPort(String raw) {
+  final value = raw.trim();
+  if (value.isEmpty) return '';
+  var rest = value;
+  final schemeEnd = rest.indexOf('://');
+  if (schemeEnd >= 0) {
+    final scheme = rest.substring(0, schemeEnd).toLowerCase();
+    if (scheme != 'http' && scheme != 'https') return '';
+    rest = rest.substring(schemeEnd + 3);
+  }
+  final slash = rest.indexOf('/');
+  if (slash >= 0) rest = rest.substring(0, slash);
+  final at = rest.lastIndexOf('@');
+  if (at >= 0) rest = rest.substring(at + 1);
+  final colon = rest.lastIndexOf(':');
+  if (colon <= 0) return '';
+  final port = int.tryParse(rest.substring(colon + 1));
+  if (port == null || port <= 0 || port > 65535) return '';
+  final host = rest.substring(0, colon);
+  if (host.isEmpty) return '';
+  return '$host:$port';
 }

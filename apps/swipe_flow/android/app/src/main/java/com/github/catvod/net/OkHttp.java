@@ -13,11 +13,7 @@ import okhttp3.Response;
 /** HTTP helpers spiders call (catvod net OkHttp surface). */
 public class OkHttp {
 
-    private static final OkHttpClient CLIENT = new OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
-            .build();
+    private static final OkHttpClient CLIENT = TvBoxNetConfig.configure(new OkHttpClient.Builder()).build();
 
     public static OkHttpClient client() {
         return CLIENT;

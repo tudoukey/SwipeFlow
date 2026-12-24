@@ -2,6 +2,7 @@ package com.tudoukey.swipeflow
 
 import android.content.Context
 import com.github.catvod.crawler.Spider
+import com.github.catvod.net.TvBoxNetConfig
 import com.github.catvod.utils.Asset
 import com.github.catvod.utils.Path
 import com.github.catvod.utils.Prefers
@@ -9,10 +10,10 @@ import dalvik.system.DexClassLoader
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -79,6 +80,12 @@ class TvBoxSpiderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         when (call.method) {
             "log" -> {
                 result.success(readLog())
+                return
+            }
+            "netConfig" -> {
+                val json = (call.arguments as? Map<*, *>)?.get("json") as? String ?: ""
+                TvBoxNetConfig.update(json)
+                result.success(null)
                 return
             }
             "clearLog" -> {
@@ -195,15 +202,20 @@ class TvBoxSpiderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         val ext = args["ext"] as? String ?: ""
         val siteKey = args["siteKey"] as? String ?: api
         val action = args["action"] as? String ?: ""
-        val params = (args["args"] as? Map<*, *>)?.entries
-            ?.associate { it.key.toString() to it.value.toString() } ?: emptyMap()
+        val rawParams = args["args"] as? Map<*, *> ?: emptyMap<Any, Any>()
+        val vipFlags = (rawParams["vipFlags"] as? List<*>)
+            ?.mapNotNull { it?.toString()?.takeIf { flag -> flag.isNotBlank() } }
+            ?: emptyList()
+        val params = rawParams.entries
+            .filter { it.key.toString() != "vipFlags" }
+            .associate { it.key.toString() to it.value.toString() }
         if (Regex("""\.js(\?|;|#|$)""", RegexOption.IGNORE_CASE).containsMatchIn(api)) {
             val jsSpider = synchronized(jsSpiders) {
                 jsSpiders.getOrPut("$siteKey|$api|$ext") {
                     TvBoxJsSpider(ctx, siteKey, api, ext) { what, error -> logCrash(what, error) }
                 }
             }
-            return jsSpider.call(action, params)
+            return jsSpider.call(action, params, vipFlags)
         }
         if (Regex("""\.py(\?|;|#|$)""", RegexOption.IGNORE_CASE).containsMatchIn(api)) {
             val pySpider = synchronized(pySpiders) {
@@ -211,7 +223,7 @@ class TvBoxSpiderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     TvBoxPySpider(ctx, siteKey, api, ext) { what, error -> logCrash(what, error) }
                 }
             }
-            return pySpider.call(action, params)
+            return pySpider.call(action, params, vipFlags)
         }
         val spider = synchronized(spiders) {
             spiders.getOrPut("$siteKey|$jarRef|$api") { loadSpider(ctx, api, jarRef, ext, siteKey) }
@@ -231,7 +243,7 @@ class TvBoxSpiderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             }
             "detail" -> spider.detailContent(listOf(params["ids"] ?: "")) ?: ""
             "search" -> spider.searchContent(params["wd"] ?: "", false, params["pg"] ?: "1") ?: ""
-            "play" -> spider.playerContent(params["flag"] ?: "", params["id"] ?: "", emptyList()) ?: ""
+            "play" -> spider.playerContent(params["flag"] ?: "", params["id"] ?: "", vipFlags) ?: ""
             else -> throw IllegalArgumentException("unknown spider action $action")
         }
     }
@@ -272,23 +284,24 @@ class TvBoxSpiderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
 
     /**
      * Downloads (and caches) the spider JAR. Config refs are
-     * `url;md5;<hash>` (the TVBox/FongMi form); a bare `url;<hash>`
-     * is also accepted. A checksum mismatch clears the cache and
-     * re-downloads once; if the fresh bytes are a real JAR (zip
-     * magic) they are used anyway, since the config is the user's
-     * own choice and hosts often update the JAR without updating
-     * the hash in the config.
+     * `url;md5;<hash>`, `url;<hash>`, or a checksum URL
+     * (`url;md5;<md5Url>` / `url;<md5Url>`). A checksum URL is fetched
+     * as text and its 32-hex md5 extracted; a fetch failure does not
+     * block (the cache is reused or the JAR downloaded again). A
+     * checksum mismatch clears the cache and re-downloads once; if the
+     * fresh bytes are a real JAR (zip magic) they are used anyway,
+     * since the config is the user's own choice and hosts often update
+     * the JAR without updating the hash in the config.
      */
     private fun fetchJar(ctx: Context, jarRef: String): File {
         val parts = jarRef.split(";").map { it.trim() }
         val url = parts[0]
-        val expectedMd5 = when {
-            parts.size >= 3 && parts[1].equals("md5", ignoreCase = true) ->
-                parts[2].lowercase()
-            parts.size >= 2 && parts[1].matches(Regex("[0-9a-fA-F]{32}")) ->
-                parts[1].lowercase()
+        val md5Token = when {
+            parts.size >= 3 && parts[1].equals("md5", ignoreCase = true) -> parts[2]
+            parts.size >= 2 -> parts[1]
             else -> ""
         }
+        val expectedMd5 = resolveJarMd5(md5Token)
         val dir = File(ctx.filesDir, "tvbox_jars").apply { mkdirs() }
         val name = md5(url) + ".jar"
         val file = File(dir, name)
@@ -322,6 +335,27 @@ class TvBoxSpiderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         return file
     }
 
+    /** Resolves a 32-hex md5 directly or fetches it from an md5 URL. */
+    private fun resolveJarMd5(token: String): String {
+        val value = token.trim()
+        if (value.isEmpty()) return ""
+        if (value.matches(Regex("[0-9a-fA-F]{32}"))) return value.lowercase()
+        val lower = value.lowercase()
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) return ""
+        return runCatching {
+            val client = TvBoxNetConfig.configure(OkHttpClient.Builder())
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(10, TimeUnit.SECONDS)
+                .build()
+            val request = Request.Builder().url(value).header("User-Agent", "okhttp/3.15").build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use ""
+                val text = response.body?.string() ?: ""
+                Regex("[0-9a-fA-F]{32}").find(text)?.value?.lowercase() ?: ""
+            }
+        }.getOrDefault("")
+    }
+
     /** Dex files must be read-only on Android 14+ to be loadable. */
     private fun makeReadOnly(file: File) {
         if (file.canWrite() && !file.setReadOnly()) {
@@ -340,29 +374,16 @@ class TvBoxSpiderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private fun isJar(bytes: ByteArray): Boolean =
         bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
 
-    /** GET following redirects manually, including http->https. */
+    /** GET the JAR through the shared TVBox client (trust-all, 30s, config headers). */
     private fun downloadJar(startUrl: String): ByteArray {
-        var url = startUrl
-        repeat(6) {
-            val connection = URL(url).openConnection() as HttpURLConnection
-            connection.connectTimeout = 15000
-            connection.readTimeout = 30000
-            connection.setRequestProperty("User-Agent", "okhttp/3.15")
-            connection.instanceFollowRedirects = false
-            val code = connection.responseCode
-            if (code in 300..399) {
-                val location = connection.getHeaderField("Location")
-                    ?: throw IllegalStateException("spider JAR 下载跳转失败（HTTP $code）")
-                url = URL(URL(url), location).toString()
-                connection.disconnect()
-                return@repeat
+        val client = TvBoxNetConfig.configure(OkHttpClient.Builder()).build()
+        val request = Request.Builder().url(startUrl).header("User-Agent", "okhttp/3.15").build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IllegalStateException("spider JAR 下载失败（HTTP ${response.code}），请检查配置地址后重试")
             }
-            if (code !in 200..299) {
-                throw IllegalStateException("spider JAR 下载失败（HTTP $code），请检查配置地址后重试")
-            }
-            return connection.inputStream.use { it.readBytes() }
+            return response.body?.bytes() ?: ByteArray(0)
         }
-        throw IllegalStateException("spider JAR 下载跳转次数过多，请换一个配置后重试")
     }
 
     private fun md5(bytes: ByteArray): String =
