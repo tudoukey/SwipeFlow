@@ -110,9 +110,6 @@ abstract final class RoutePath {
   /// YouTube on-demand videos (anonymous InnerTube, Android only).
   static const kYouTube = '/youtube_vod';
 
-  /// TVBox subscription on-demand videos (Android only).
-  static const kTvBox = '/tvbox_vod';
-
   /// Unified official broadcast archives.
   static const kReplayArchives = '/replay_archives';
 

@@ -11,17 +11,15 @@ import 'package:swipe_flow/features/bilibili/bilibili_widgets.dart';
 import 'package:swipe_flow/features/douyin_feed/douyin_feed_page.dart';
 import 'package:swipe_flow/features/hongguo/hongguo_cover.dart';
 import 'package:swipe_flow/features/hongguo/hongguo_series_page.dart';
-import 'package:swipe_flow/features/tvbox/tvbox_detail_page.dart';
-import 'package:swipe_flow/features/tvbox/tvbox_widgets.dart';
 import 'package:swipe_flow/features/youtube/youtube_page.dart';
 import 'package:swipe_flow/i18n/i18n.dart';
 import 'package:swipe_flow/shared/adaptive/adaptive_list_detail.dart';
 import 'package:swipe_flow/shared/adaptive/glass_app_bar.dart';
-import 'package:swipe_flow/shared/film_marks.dart';
+import 'package:swipe_flow/shared/images.dart';
 import 'package:swipe_flow/shared/vod_history/vod_history.dart';
 
 /// The unified on-demand history (Android only): Douyin, Hongguo,
-/// Bilibili, YouTube and TVBox in
+/// Bilibili and YouTube in
 /// one newest-first list, each entry resuming in its own source. The
 /// live watch history is a separate page and is untouched by this one.
 class VodHistoryPage extends ConsumerStatefulWidget {
@@ -83,16 +81,10 @@ class _VodHistoryPageState extends ConsumerState<VodHistoryPage> {
         ),
         resumeMs: entry.positionMs,
       ),
-      VodHistorySource.tvbox => _tvboxPage(entry),
     };
     unawaited(
       Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page)).then((_) => unawaited(_load())),
     );
-  }
-
-  Widget _tvboxPage(VodHistoryEntry entry) {
-    final (:site, :vod) = tvboxFromPayload(entry.payload);
-    return TvBoxDetailPage(site: site, vod: vod, autoResume: true);
   }
 
   Future<void> _delete(VodHistoryEntry entry) async {
@@ -240,7 +232,7 @@ class _VodHistoryPageState extends ConsumerState<VodHistoryPage> {
   Widget _cover(VodHistoryEntry entry) => switch (entry.source) {
     VodHistorySource.hongguo => HongguoCover(url: entry.coverUrl),
     VodHistorySource.bilibili => BilibiliImage(url: entry.coverUrl),
-    _ => FilmCover(url: entry.coverUrl),
+    _ => _HistoryCover(url: entry.coverUrl),
   };
 
   /// Progress as the source recorded it: episode, position or
@@ -253,8 +245,6 @@ class _VodHistoryPageState extends ConsumerState<VodHistoryPage> {
         return entry.totalCount > 0
             ? i18n('vod_history_episode_of', args: {'episode': '$episode', 'total': '${entry.totalCount}'})
             : i18n('hongguo_episode_n', args: {'episode': '$episode'});
-      case VodHistorySource.tvbox:
-        return i18n('hongguo_episode_n', args: {'episode': '${(entry.episodeIndex ?? 0) + 1}'});
       case VodHistorySource.bilibili:
         final part = entry.episodeLabel.isNotEmpty
             ? i18n('vod_history_part', args: {'part': entry.episodeLabel})
@@ -290,5 +280,26 @@ class _VodHistoryPageState extends ConsumerState<VodHistoryPage> {
     final time = DateTime.fromMillisecondsSinceEpoch(at);
     String two(int value) => value.toString().padLeft(2, '0');
     return '${time.year}-${two(time.month)}-${two(time.day)} ${two(time.hour)}:${two(time.minute)}';
+  }
+}
+
+/// A cover of a source that stores a plain image URL (Douyin, YouTube).
+class _HistoryCover extends StatelessWidget {
+  /// Creates a cover for [url].
+  const new({required this.url});
+
+  /// Cover URL.
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return const ColoredBox(color: OnVideoColors.scrim);
+    return Image.network(
+      trimmed,
+      headers: networkImageHeaders(trimmed),
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => const ColoredBox(color: OnVideoColors.scrim),
+    );
   }
 }

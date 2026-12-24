@@ -269,10 +269,6 @@ class MainActivity : AudioServiceActivity() {
         if (!flutterEngine.plugins.has(OfflineDownloadPlugin::class.java)) {
             flutterEngine.plugins.add(OfflineDownloadPlugin())
         }
-        // TVBox type-3 JAR spider host (DexClassLoader).
-        if (!flutterEngine.plugins.has(TvBoxSpiderPlugin::class.java)) {
-            flutterEngine.plugins.add(TvBoxSpiderPlugin())
-        }
         // 桌面动态挂件: the system-wide floating mascot overlay (6.2.1+6037).
         if (!flutterEngine.plugins.has(FloatingMascotPlugin::class.java)) {
             flutterEngine.plugins.add(FloatingMascotPlugin())

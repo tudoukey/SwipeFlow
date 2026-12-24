@@ -33,7 +33,7 @@ void main() {
     await store.database.run(
       'INSERT INTO downloads (id, source, kind, title, payload, status, created_at, updated_at) '
       'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      ['d1', 'tvbox', 'hls', 'Kept', '{}', 'queued', 1, 2],
+      ['d1', 'youtube', 'hls', 'Kept', '{}', 'queued', 1, 2],
     );
     await store.close();
     final path = p.join(dir.path, LiveStore.fileName);

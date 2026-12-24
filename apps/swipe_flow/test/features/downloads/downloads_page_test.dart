@@ -30,7 +30,7 @@ void main() {
     final now = DateTime.now().millisecondsSinceEpoch;
     store.rows['paused-1'] = DownloadTask(
       id: 'paused-1',
-      source: 'tvbox',
+      source: 'youtube',
       kind: DownloadKind.hls,
       title: '某剧 · 第 3 集',
       createdAt: now,
@@ -85,7 +85,7 @@ void main() {
     expect(formatDownloadBytes(512), '512 B');
     expect(formatDownloadBytes(1536), '1.5 KB');
     expect(formatDownloadBytes(5 * 1024 * 1024), '5.0 MB');
-    expect(offlineDownloadId('tvbox', '剧|第1集'), offlineDownloadId('tvbox', '剧|第1集'));
-    expect(offlineDownloadId('tvbox', '剧|第1集'), isNot(offlineDownloadId('tvbox', '剧|第2集')));
+    expect(offlineDownloadId('youtube', '剧|第1集'), offlineDownloadId('youtube', '剧|第1集'));
+    expect(offlineDownloadId('youtube', '剧|第1集'), isNot(offlineDownloadId('youtube', '剧|第2集')));
   });
 }

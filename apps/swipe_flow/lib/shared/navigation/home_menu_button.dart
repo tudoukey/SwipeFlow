@@ -142,10 +142,7 @@ enum HomeAction {
   bilibili(AppIcons.vodCatalog, 'bilibili_vod_title'),
 
   /// YouTube on-demand videos (Android only).
-  youtube(AppIcons.vodCatalog, 'youtube_vod_title'),
-
-  /// TVBox subscription on-demand videos (Android only).
-  tvbox(AppIcons.vodCatalog, 'tvbox_title');
+  youtube(AppIcons.vodCatalog, 'youtube_vod_title');
 
   new(this.icon, this.labelKey);
 
@@ -165,12 +162,11 @@ enum HomeAction {
     HomeAction.hongguo => AppNavigator.toNamed<void>(RoutePath.kHongguo),
     HomeAction.bilibili => AppNavigator.toNamed<void>(RoutePath.kBilibili),
     HomeAction.youtube => AppNavigator.toNamed<void>(RoutePath.kYouTube),
-    HomeAction.tvbox => AppNavigator.toNamed<void>(RoutePath.kTvBox),
   };
 }
 
 /// The home actions shown with [multiView] on or off. The Douyin, Hongguo,
-/// Bilibili, YouTube and TVBox pages
+/// Bilibili and YouTube pages
 /// ship on Android only, so their entries hide elsewhere; [android]
 /// overrides the platform check in tests.
 List<HomeAction> homeActions({required bool multiView, bool? android}) => [
@@ -180,8 +176,7 @@ List<HomeAction> homeActions({required bool multiView, bool? android}) => [
             (action != HomeAction.douyinFeed &&
                 action != HomeAction.hongguo &&
                 action != HomeAction.bilibili &&
-                action != HomeAction.youtube &&
-                action != HomeAction.tvbox)))
+                action != HomeAction.youtube)))
       action,
 ];
 

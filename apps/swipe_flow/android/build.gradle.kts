@@ -1,9 +1,3 @@
-// TVBox type-3 PY spider host: embedded CPython via Chaquopy
-// (17.2.0, MIT; supports AGP up to 9.5).
-plugins {
-    id("com.chaquo.python") version "17.2.0" apply false
-}
-
 allprojects {
     repositories {
         if (System.getenv("SWIPE_FLOW_USE_CN_MIRRORS") == "1") {

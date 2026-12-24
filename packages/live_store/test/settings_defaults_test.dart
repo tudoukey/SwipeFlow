@@ -273,7 +273,6 @@ const Map<String, Object> newInV4 = {
   'showUnplayableInDiscover': false, // UPGRADES unified rule, J02.1
   'detectClipboardRooms': true, // O03.2 (3.x always looked)
   'twitchLanguages': <String>[], // UPGRADES 8-3
-  'tmdbApiKey': '', // optional TVBox poster key; keyless sources are the default
   'pureBlackTheme': false, // A11.2 C-4
   'liquidGlass': true, // A01.6: liquid glass by default (A01.5 had the plain bar)
   'homeBottomBarOnWide': false, // V02.6 (issue #4): tablets keep the rail unless asked
@@ -376,11 +375,6 @@ const Map<String, Object> newInV4 = {
   'floatingMascotEnabled': false, // 6.2.1+6037: the floating mascot overlay is opt-in
   'floatingMascotStyle': 'cycle', // 6.2.1+6037: both mascots take turns
   'floatingMascotSize': 72, // 6.2.1+6038: the mascot's size in dp
-  'panSharedCookieEnabled': true, // 6.2.1+6039: cloud cookies shared across subscriptions
-  'quarkCookie': '', // 6.2.1+6039: empty makes no Quark requests
-  'ucCookie': '', // 6.2.1+6039: empty makes no UC requests
-  'baiduCookie': '', // 6.2.1+6039: empty makes no Baidu requests
-  'mobile139Cookie': '', // 6.2.1+6039: empty makes no 139 requests
 };
 
 /// The range of every number setting: 3.x's clamps on start and on a backup

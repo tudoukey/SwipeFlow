@@ -225,7 +225,7 @@ Built on unified `packages/live_ui` v6.0 tokens (Light Paper / Dark Theater / OL
 
 ## Supported platforms
 
-**5 live-streaming platforms** plus 5 VOD sources. The “Search” column says what search can find:
+**5 live-streaming platforms** plus 4 VOD sources. The “Search” column says what search can find:
 
 - **Incl. offline**: live and offline rooms; **Live only**: only rooms that are live;
 - **Streamers**: can also search by streamer; **By room ID**, **By channel**: no keyword search, only a room ID or channel name; **Filter recommendations**: keyword filter over the platform's recommendations.
@@ -247,9 +247,9 @@ Accessing international platforms from mainland China usually needs a proxy, whi
 | Twitch | ✓ | ✓ | Incl. offline | ✓ | Official, cookie |
 | YouTube Live | ✓ | ✓ | Live only | — | — |
 
-### VOD (5)
+### VOD (4)
 
-Douyin short videos, Hongguo short dramas, Bilibili videos, YouTube and TVBox.
+Douyin short videos, Hongguo short dramas, Bilibili videos and YouTube.
 
 The platform without danmaku has no public chat API or requires sign-in or signatures. Platform APIs change often; if something stops working, please report it in [Issues](https://github.com/tudoukey/SwipeFlow/issues).
 

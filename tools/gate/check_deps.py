@@ -34,8 +34,6 @@ ALLOWED = {
     'packages/vod_hongguo': set(),
     # Bilibili VOD gateway client (stage 3): standalone, no live_* deps.
     'packages/vod_bilibili': set(),
-    # TVBox VOD client (stage 5): standalone, no live_* deps.
-    'packages/vod_tvbox': set(),
     'apps/swipe_flow': {
         'live_ui', 'live_media', 'live_player', 'live_record', 'live_danmaku', 'live_store', 'live_core',
         'live_net', 'live_cast', 'live_vod', 'live_download',
@@ -50,7 +48,7 @@ PURE_DART = {
     'packages/live_net', 'packages/live_core', 'packages/live_danmaku', 'packages/live_media',
     'packages/live_record', 'packages/live_cast', 'packages/live_store', 'packages/live_vod', 'packages/live_download',
     'packages/vod_douyin',
-    'packages/vod_hongguo', 'packages/vod_bilibili', 'packages/vod_tvbox',
+    'packages/vod_hongguo', 'packages/vod_bilibili',
     'tools/live_cli',
     'tools/check_latest',
 }

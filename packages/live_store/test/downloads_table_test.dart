@@ -16,12 +16,12 @@ void main() {
     await store.database.run(
       'INSERT INTO downloads (id, source, kind, title, payload, status, created_at, updated_at) '
       'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      ['d1', 'tvbox', 'hls', 'Fixture EP1', '{"url":"https://example.invalid/a.m3u8"}', 'queued', 1, 2],
+      ['d1', 'youtube', 'hls', 'Fixture EP1', '{"url":"https://example.invalid/a.m3u8"}', 'queued', 1, 2],
     );
     final rows = await store.database.rows(
       "SELECT source, kind, status, downloaded_bytes, total_bytes, file_path FROM downloads WHERE id = 'd1'",
     );
-    expect(rows.single.read<String>('source'), 'tvbox');
+    expect(rows.single.read<String>('source'), 'youtube');
     expect(rows.single.read<String>('kind'), 'hls');
     expect(rows.single.read<String>('status'), 'queued');
     // Progress defaults: nothing downloaded, size unknown, no file yet.

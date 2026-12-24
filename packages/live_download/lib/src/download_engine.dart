@@ -110,7 +110,7 @@ final class DownloadTask {
   /// episode); also the local file's base name after sanitising.
   final String id;
 
-  /// Source id (`tvbox`, `youtube`, ...);
+  /// Source id (`youtube`, `hongguo`, ...);
   /// doubles as the transport site for proxy routing.
   final String source;
 

@@ -29,7 +29,6 @@ import 'package:swipe_flow/features/shield/shield_page.dart';
 import 'package:swipe_flow/features/splash/splash_page.dart';
 import 'package:swipe_flow/features/tags/tags_page.dart';
 import 'package:swipe_flow/features/toolbox/toolbox_page.dart';
-import 'package:swipe_flow/features/tvbox/tvbox_page.dart';
 import 'package:swipe_flow/features/version/version_page.dart';
 import 'package:swipe_flow/features/video_catalog/video_catalog_page.dart';
 import 'package:swipe_flow/features/web_dav/web_dav_page.dart';
@@ -75,7 +74,6 @@ final Map<String, PageBuilder> pageRoutes = {
   RoutePath.kHongguo: (_) => const HongguoPage(),
   RoutePath.kBilibili: (_) => const BilibiliPage(),
   RoutePath.kYouTube: (_) => const YouTubePage(),
-  RoutePath.kTvBox: (_) => const TvBoxPage(),
   RoutePath.kReplayArchives: (route) {
     final args = route.arguments;
     return args is ReplayArchiveArguments

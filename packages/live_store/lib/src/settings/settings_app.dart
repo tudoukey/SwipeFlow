@@ -203,11 +203,6 @@ abstract final class _AppSettings {
   /// 3.x's Twitch language filter (Chinese and Korean streams only).
   static const List<String> twitchLegacyLanguages = ['zh', 'ko'];
 
-  /// Optional TMDB API key (v3 key or v4 Read Access Token) for TVBox
-  /// poster scraping; empty uses only the free keyless sources. Kept in
-  /// settings so it follows backups and can be cleared in one tap.
-  static const tmdbApiKey = StringSetting('tmdbApiKey', section: 'app', defaultValue: '');
-
   /// Android's system-wide animated floating mascot overlay (6.2.1+6037);
   /// off by default: it floats over other apps and needs the overlay
   /// permission when turned on.
@@ -233,49 +228,6 @@ abstract final class _AppSettings {
     defaultValue: 72,
     min: 48,
     max: 120,
-  );
-
-  /// New (6.2.1+6039): one cookie per cloud drive shared by every TVBox
-  /// subscription; when the drive rotates `__puus` the new cookie replaces
-  /// the old one immediately. Local only: cookies are credentials and never
-  /// go into backups.
-  static const panSharedCookieEnabled = BoolSetting(
-    'panSharedCookieEnabled',
-    section: 'app',
-    defaultValue: true,
-    scope: SettingScope.local,
-  );
-
-  /// Quark cloud drive Cookie for TVBox share playback (6.2.1+6039), local only.
-  static const quarkCookie = StringSetting(
-    'quarkCookie',
-    section: 'app',
-    defaultValue: '',
-    scope: SettingScope.local,
-  );
-
-  /// UC cloud drive Cookie for TVBox share playback (6.2.1+6039), local only.
-  static const ucCookie = StringSetting(
-    'ucCookie',
-    section: 'app',
-    defaultValue: '',
-    scope: SettingScope.local,
-  );
-
-  /// Baidu cloud drive Cookie (contains BDUSS) for TVBox share playback (6.2.1+6039), local only.
-  static const baiduCookie = StringSetting(
-    'baiduCookie',
-    section: 'app',
-    defaultValue: '',
-    scope: SettingScope.local,
-  );
-
-  /// China Mobile cloud drive Authorization or Cookie for TVBox share playback (6.2.1+6039), local only.
-  static const mobile139Cookie = StringSetting(
-    'mobile139Cookie',
-    section: 'app',
-    defaultValue: '',
-    scope: SettingScope.local,
   );
 
   // ---- favorite (favorite_room_controller.dart:16-24) ----
@@ -394,15 +346,9 @@ abstract final class _AppSettings {
     showUnplayableInDiscover,
     detectClipboardRooms,
     twitchLanguages,
-    tmdbApiKey,
     floatingMascotEnabled,
     floatingMascotStyle,
     floatingMascotSize,
-    panSharedCookieEnabled,
-    quarkCookie,
-    ucCookie,
-    baiduCookie,
-    mobile139Cookie,
     hotAreasList,
     preferPlatform,
     historyLimit,

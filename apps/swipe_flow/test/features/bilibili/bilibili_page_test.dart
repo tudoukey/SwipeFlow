@@ -129,7 +129,6 @@ void main() {
       HomeAction.hongguo,
       HomeAction.bilibili,
       HomeAction.youtube,
-      HomeAction.tvbox,
     ]);
     expect(homeActions(multiView: true, android: false), [
       HomeAction.search,

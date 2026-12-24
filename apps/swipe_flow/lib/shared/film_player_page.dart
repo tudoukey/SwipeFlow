@@ -41,7 +41,7 @@ final class FilmStream {
   final List<FilmStreamOption> options;
 }
 
-/// Film playback page for TVBox: resolves each
+/// Film playback page for on-demand and offline video: resolves each
 /// episode to a URL through [resolve] and hands only that URL to
 /// live_player, with previous/next episode and quality/line switching.
 class FilmPlayerPage extends ConsumerStatefulWidget {
@@ -61,7 +61,7 @@ class FilmPlayerPage extends ConsumerStatefulWidget {
   /// Work title.
   final String title;
 
-  /// Playback site id for the session (`tvbox`).
+  /// Playback site id for the session (e.g. `youtube`).
   final String site;
 
   /// Number of episodes.

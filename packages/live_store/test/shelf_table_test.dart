@@ -36,8 +36,8 @@ void main() {
     addTearDown(() => dir.delete(recursive: true));
     var store = await LiveStore.open(dir, cipher: const FakeCipher());
     await store.database.run(
-      'INSERT INTO film_local_marks (kind, platform, item_id, payload, at) VALUES (?, ?, ?, ?, ?)',
-      ['follow', 'tvbox', 'd1', '{"title":"Kept"}', 1],
+      'INSERT INTO overseas_local_marks (kind, platform, item_id, payload, at) VALUES (?, ?, ?, ?, ?)',
+      ['collect', 'youtube', 'v1', '{"title":"Kept"}', 1],
     );
     await store.close();
     final path = p.join(dir.path, LiveStore.fileName);
@@ -51,7 +51,7 @@ void main() {
     addTearDown(store.close);
     expect(store.database.schemaVersion, 11);
     expect((await store.database.rows('PRAGMA user_version')).single.read<int>('user_version'), 11);
-    final kept = await store.database.rows('SELECT payload FROM film_local_marks');
+    final kept = await store.database.rows('SELECT payload FROM overseas_local_marks');
     expect(kept.single.read<String>('payload'), '{"title":"Kept"}');
     expect(await store.database.rows('SELECT * FROM fanqie_shelf'), isEmpty);
     expect(await retained.readAsBytes(), before);

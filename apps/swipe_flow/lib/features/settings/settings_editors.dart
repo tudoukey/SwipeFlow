@@ -19,7 +19,6 @@ import 'package:swipe_flow/platform/display_mode.dart';
 import 'package:swipe_flow/platform/overlay_window.dart';
 import 'package:swipe_flow/routes/app_navigator.dart';
 import 'package:swipe_flow/shared/rooms/room_texts.dart';
-import 'package:swipe_flow/shared/settings/settings_text_presenter.dart';
 
 /// The three expert mpv options.
 enum MpvOptionKind {
@@ -1105,64 +1104,4 @@ class OverlayPermissionTile extends StatelessWidget {
       onTap: () => unawaited(OverlayWindow.openSettings()),
     ),
   );
-}
-
-/// The optional TMDB API key for TVBox poster scraping (v3 API Key or v4
-/// Read Access Token). The stored key is masked in the row; leaving the
-/// field empty (or clearing it) stores an empty key and keeps the free
-/// keyless sources only.
-class TmdbApiKeyTile extends ConsumerWidget {
-  /// Creates the row.
-  const new({required this.entry, super.key});
-
-  /// The entry drawn.
-  final SettingsEntry entry;
-
-  String _masked(String key) {
-    if (key.isEmpty) return i18n('settings_tmdb_api_key_empty');
-    if (key.length <= 4) return '••••';
-    return '••••••••${key.substring(key.length - 4)}';
-  }
-
-  Future<void> _edit(BuildContext context, WidgetRef ref) async {
-    final current = ref.read(storeProvider).settings.get(Settings.tmdbApiKey);
-    final prompt = SettingsTextPresenter.maybeOf(context)?.prompt;
-    final String? value;
-    if (prompt != null) {
-      value = await prompt(
-        context,
-        title: i18n('settings_tmdb_api_key'),
-        initial: current,
-        maxLength: 256,
-      );
-    } else {
-      value = await showAppInputDialog(
-        context: context,
-        title: i18n('settings_tmdb_api_key'),
-        confirmLabel: i18n('save'),
-        initial: current,
-        label: i18n('settings_tmdb_api_key'),
-        helper: i18n('settings_tmdb_api_key_helper'),
-        maxLength: 256,
-        allowEmpty: true,
-        clearLabel: i18n('clear'),
-        fieldKey: const ValueKey('settings-tmdb-api-key-input'),
-        confirmKey: const ValueKey('settings-tmdb-api-key-save'),
-      );
-    }
-    if (value != null && context.mounted) writeSetting(ref, Settings.tmdbApiKey, value.trim());
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final key = watchSetting(ref, Settings.tmdbApiKey).trim();
-    return SettingsLinkRow(
-      key: entry.rowKey,
-      icon: AppIcons.password,
-      title: entry.titleText,
-      subtitle: entry.descriptionText,
-      value: _masked(key),
-      onTap: () => unawaited(_edit(context, ref)),
-    );
-  }
 }

@@ -105,7 +105,7 @@ void main() {
         ..add(body);
       await request.response.close();
     });
-    await engine.enqueue(id: 'a', source: 'tvbox', kind: DownloadKind.file, title: 'A', url: '$base/movie.mp4');
+    await engine.enqueue(id: 'a', source: 'youtube', kind: DownloadKind.file, title: 'A', url: '$base/movie.mp4');
     final done = await untilStatus(engine, 'a', DownloadStatus.done);
     expect(done.downloadedBytes, body.length);
     expect(await File(done.filePath).readAsBytes(), body);
@@ -139,7 +139,7 @@ void main() {
       }
       await request.response.close();
     });
-    await engine.enqueue(id: 'b', source: 'tvbox', kind: DownloadKind.file, title: 'B', url: '$base/b.mp4');
+    await engine.enqueue(id: 'b', source: 'youtube', kind: DownloadKind.file, title: 'B', url: '$base/b.mp4');
     // Wait until some bytes are on disk, then pause.
     while (engine.tasks.single.downloadedBytes == 0) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -218,7 +218,7 @@ void main() {
       request.response.statusCode = 404;
       await request.response.close();
     });
-    await engine.enqueue(id: 'e', source: 'tvbox', kind: DownloadKind.file, title: 'E', url: '$base/e.mp4');
+    await engine.enqueue(id: 'e', source: 'youtube', kind: DownloadKind.file, title: 'E', url: '$base/e.mp4');
     final failed = await untilStatus(engine, 'e', DownloadStatus.failed);
     expect(failed.error, 'http_404');
   });
@@ -247,7 +247,7 @@ void main() {
       }
       await request.response.close();
     });
-    await engine.enqueue(id: 'f', source: 'tvbox', kind: DownloadKind.hls, title: 'F', url: '$base/master.m3u8');
+    await engine.enqueue(id: 'f', source: 'youtube', kind: DownloadKind.hls, title: 'F', url: '$base/master.m3u8');
     final done = await untilStatus(engine, 'f', DownloadStatus.done);
     expect(done.segmentsDone, 2);
     expect(done.segmentsTotal, 2);
@@ -263,15 +263,15 @@ void main() {
       request.response.write(text);
       await request.response.close();
     });
-    await engine.enqueue(id: 'g', source: 'tvbox', kind: DownloadKind.hls, title: 'G', url: '$base/enc.m3u8');
-    await engine.enqueue(id: 'h', source: 'tvbox', kind: DownloadKind.hls, title: 'H', url: '$base/live.m3u8');
+    await engine.enqueue(id: 'g', source: 'youtube', kind: DownloadKind.hls, title: 'G', url: '$base/enc.m3u8');
+    await engine.enqueue(id: 'h', source: 'youtube', kind: DownloadKind.hls, title: 'H', url: '$base/live.m3u8');
     expect((await untilStatus(engine, 'g', DownloadStatus.failed)).error, 'encrypted_hls');
     expect((await untilStatus(engine, 'h', DownloadStatus.failed)).error, 'live_hls');
     expect(engine.tasks.every((t) => t.filePath.isEmpty || !File(t.filePath).existsSync()), isTrue);
   });
 
   test('text tasks write a local file; delete removes file and row; usage counts bytes', () async {
-    await engine.enqueue(id: 'i', source: 'tvbox', kind: DownloadKind.text, title: '第一章', text: '正文内容');
+    await engine.enqueue(id: 'i', source: 'youtube', kind: DownloadKind.text, title: '第一章', text: '正文内容');
     final done = await untilStatus(engine, 'i', DownloadStatus.done);
     expect(await File(done.filePath).readAsString(), '正文内容');
     expect(await engine.diskUsageBytes(), done.downloadedBytes);
@@ -286,7 +286,7 @@ void main() {
     final now = DateTime.now().millisecondsSinceEpoch;
     store.rows['j'] = DownloadTask(
       id: 'j',
-      source: 'tvbox',
+      source: 'youtube',
       kind: DownloadKind.file,
       title: 'J',
       createdAt: now,

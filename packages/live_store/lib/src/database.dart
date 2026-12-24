@@ -70,10 +70,6 @@ abstract final class StoreTables {
   /// both clients are anonymous). Schema 7.
   static const overseasLocalMarks = 'overseas_local_marks';
 
-  /// Local film marks (TVBox follow / collect / progress and the TVBox
-  /// subscription source, kept on device). Schema 8.
-  static const filmLocalMarks = 'film_local_marks';
-
   /// Bookshelf (book metadata plus reading progress, kept on device).
   /// Schema 9. The table name is retained for stored data.
   static const fanqieShelf = 'fanqie_shelf';
@@ -106,7 +102,6 @@ const List<String> _schema = [
   ..._douyinLocalMarksSchema,
   ..._hongguoLocalMarksSchema,
   ..._overseasLocalMarksSchema,
-  ..._filmLocalMarksSchema,
   ..._fanqieShelfSchema,
   ..._downloadsSchema,
   ..._bilibiliLocalMarksSchema,
@@ -152,11 +147,6 @@ const List<String> _hongguoLocalMarksSchema = [
 const List<String> _overseasLocalMarksSchema = [
   'CREATE TABLE overseas_local_marks (kind TEXT NOT NULL, platform TEXT NOT NULL, item_id TEXT NOT NULL, payload TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (kind, platform, item_id))',
   'CREATE INDEX overseas_local_marks_kind ON overseas_local_marks (kind, platform, at)',
-];
-
-const List<String> _filmLocalMarksSchema = [
-  'CREATE TABLE film_local_marks (kind TEXT NOT NULL, platform TEXT NOT NULL, item_id TEXT NOT NULL, payload TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (kind, platform, item_id))',
-  'CREATE INDEX film_local_marks_kind ON film_local_marks (kind, platform, at)',
 ];
 
 /// Schema 9: the bookshelf. `payload` carries the book's display
@@ -216,7 +206,7 @@ final class StoreDatabase extends GeneratedDatabase {
 
   /// 1: 4.0.0; 2: local events; 3: room annotations; 4: opt-in watch journal;
   /// 5: local Douyin marks; 6: local Hongguo marks; 7: local overseas marks;
-  /// 8: local film marks; 9: bookshelf; 10: offline downloads;
+  /// 8: (retired); 9: bookshelf; 10: offline downloads;
   /// 11: local Bilibili marks.
   @override
   int get schemaVersion => 11;
@@ -384,8 +374,6 @@ Future<List<_SchemaObject>> _referenceSchema() async {
           ? 10
           : _fanqieShelfSchema.contains(statement)
           ? 9
-          : _filmLocalMarksSchema.contains(statement)
-          ? 8
           : _overseasLocalMarksSchema.contains(statement)
           ? 7
           : _hongguoLocalMarksSchema.contains(statement)

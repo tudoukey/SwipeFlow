@@ -4,7 +4,6 @@ plugins {
     id("com.android.application")
     // AGP 9 provides Built-in Kotlin; the standalone Kotlin Gradle Plugin is not applied.
     id("dev.flutter.flutter-gradle-plugin")
-    id("com.chaquo.python")
 }
 
 // Release signing (docs/Y-发布和运营/Y01-版本签名和发布). The owner's
@@ -55,8 +54,8 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
         // versionCode scheme (monotonic, do not change): build number
         // plus a fixed per-ABI offset, mirroring what Flutter's
         // --split-per-abi used to add (armeabi-v7a +1000, arm64-v8a
-        // +2000, x86_64 +4000). CI now builds each ABI separately
-        // (Chaquopy abiFilters conflict with splits), which dropped
+        // +2000, x86_64 +4000). CI now builds each ABI separately,
+        // which dropped
         // the offset: 6.1.6 arm64 shipped as 8020 but 6.1.7 as 6021,
         // so Android refused the "downgrade". Re-adding the offset
         // here keeps every ABI strictly increasing with build number.
@@ -75,9 +74,8 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
         versionCode = flutter.versionCode + abiOffset
         versionName = flutter.versionName
         manifestPlaceholders["appLabel"] = "刷流"
-        // Chaquopy requires explicit abiFilters, which conflict with
-        // Flutter's split-per-abi splits; CI builds each ABI with
-        // --target-platform instead. Python 3.11 keeps armeabi-v7a.
+        // CI builds each ABI with --target-platform and sets SWIPE_ABI,
+        // so each APK carries only its own native libraries.
         ndk {
             // CI sets SWIPE_ABI per build so each APK carries only its
             // own native libs (all three would nearly double size).
@@ -155,15 +153,6 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     // Match the existing WebView plugin; isolate visitor storage with MULTI_PROFILE.
     implementation("androidx.webkit:webkit:1.18.0")
-    // TVBox type-3 JAR spider host: spiders link against okhttp/gson/jsoup
-    // (the catvod runtime surface), so the app provides them.
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.google.code.gson:gson:2.11.0")
-    implementation("com.google.guava:guava:33.3.1-android")
-    implementation("org.jsoup:jsoup:1.18.1")
-    // TVBox type-3 JS spider host: drpy/catvod scripts run in QuickJS
-    // (dokar3/quickjs-kt, Apache-2.0; QuickJS itself MIT).
-    implementation("io.github.dokar3:quickjs-kt:1.1.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 }
 
@@ -175,21 +164,4 @@ tasks.matching {
     notCompatibleWithConfigurationCache(
         "Flutter Gradle tasks are not yet compatible with AGP Built-in Kotlin state",
     )
-}
-
-// TVBox type-3 PY spider host (Chaquopy 17.2.0, MIT). Python 3.11 is
-// the newest line that still ships armeabi-v7a, so all three split
-// APKs carry a working interpreter. pip packages are the ones PY
-// spiders commonly import; the build machine needs Python 3.11
-// (CI sets it up; see .github/workflows/android-build.yml).
-chaquopy {
-    defaultConfig {
-        version = "3.11"
-        pip {
-            install("requests")
-            install("beautifulsoup4")
-            install("lxml")
-            install("pycryptodome")
-        }
-    }
 }

@@ -59,28 +59,6 @@ Future<void> _seed(StoreDatabase db) async {
     'durationMs': 600000,
     'positionMs': 150000,
   }, at: 5000);
-  await run('INSERT INTO film_local_marks (kind, platform, item_id, payload, at) VALUES (?, ?, ?, ?, ?)', [
-    'progress',
-    'tvbox',
-    'site1:tb1',
-    payload({
-      'siteKey': 'site1',
-      'siteName': '站点',
-      'id': 'tb1',
-      'title': 'TVBox一剧',
-      'coverUrl': '',
-      'episodeIndex': 2,
-      'routeFlag': '线路一',
-    }),
-    7000,
-  ]);
-  await run('INSERT INTO film_local_marks (kind, platform, item_id, payload, at) VALUES (?, ?, ?, ?, ?)', [
-    'config',
-    'tvbox',
-    'source',
-    payload({'url': 'https://example.invalid/sub.json'}),
-    9000,
-  ]);
   // A corrupt payload row is skipped, never shown.
   await run('INSERT INTO douyin_local_marks (kind, video_id, payload, at) VALUES (?, ?, ?, ?)', [
     'history',
@@ -95,11 +73,10 @@ void main() {
   setUp(() async => store = await LiveStore.memory(cipher: FakeCipher()));
   tearDown(() => store.close());
 
-  test('aggregates all five sources newest first, progress as recorded', () async {
+  test('aggregates all four sources newest first, progress as recorded', () async {
     await _seed(store.database);
     final entries = await VodHistoryStore.list(store.database);
     expect(entries.map((e) => e.source), [
-      VodHistorySource.tvbox,
       VodHistorySource.youtube,
       VodHistorySource.bilibili,
       VodHistorySource.hongguo,
@@ -111,7 +88,6 @@ void main() {
     expect(bySource[VodHistorySource.bilibili]!.fraction, 0.5);
     expect(bySource[VodHistorySource.bilibili]!.episodeLabel, '第三P');
     expect(bySource[VodHistorySource.youtube]!.fraction, 0.25);
-    expect(bySource[VodHistorySource.tvbox]!.episodeIndex, 2);
 
     final onlyBili = await VodHistoryStore.list(store.database, source: VodHistorySource.bilibili);
     expect(onlyBili.single.itemId, 'BV1fixture');
@@ -124,10 +100,9 @@ void main() {
       await VodHistoryStore.delete(store.database, entry);
     }
     expect(await VodHistoryStore.list(store.database), isEmpty);
-    // Collect/follow/config rows survive.
+    // Collect/follow rows survive.
     expect(await store.database.rows("SELECT * FROM douyin_local_marks WHERE kind = 'collect'"), hasLength(1));
     expect(await store.database.rows("SELECT * FROM hongguo_local_marks WHERE kind = 'follow'"), hasLength(1));
-    expect(await store.database.rows("SELECT * FROM film_local_marks WHERE kind = 'config'"), hasLength(1));
   });
 
   test('clear by source and clear all', () async {
@@ -135,7 +110,7 @@ void main() {
     await VodHistoryStore.clear(store.database, source: VodHistorySource.youtube);
     var entries = await VodHistoryStore.list(store.database);
     expect(entries.where((e) => e.source == VodHistorySource.youtube), isEmpty);
-    expect(entries, hasLength(4));
+    expect(entries, hasLength(3));
     await VodHistoryStore.clear(store.database);
     entries = await VodHistoryStore.list(store.database);
     expect(entries, isEmpty);
@@ -164,13 +139,13 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('vod_history_title'), findsOneWidget);
-    expect(find.text('TVBox一剧'), findsOneWidget);
+    expect(find.text('红果一剧'), findsOneWidget);
 
     // Filter to Bilibili: only its entry shows.
     await tester.tap(find.byKey(const ValueKey('vod-history-chip-bilibili')));
     await tester.pump();
     expect(find.text('B站一条'), findsOneWidget);
-    expect(find.text('TVBox一剧'), findsNothing);
+    expect(find.text('红果一剧'), findsNothing);
     expect(find.textContaining('vod_history_part'), findsOneWidget);
 
     // Clear the filtered source behind the confirmation dialog.
@@ -184,14 +159,14 @@ void main() {
     expect(find.text('vod_history_empty_source'), findsOneWidget);
     expect(await VodHistoryStore.list(store.database, source: VodHistorySource.bilibili), isEmpty);
 
-    // Back to all: the other four remain; delete one from its tile.
+    // Back to all: the other three remain; delete one from its tile.
     await tester.tap(find.byKey(const ValueKey('vod-history-chip-all')));
     await tester.pump();
-    expect(find.text('TVBox一剧'), findsOneWidget);
-    final tile = find.byKey(const ValueKey('vod-history-tvbox-site1:tb1'));
+    expect(find.text('红果一剧'), findsOneWidget);
+    final tile = find.byKey(const ValueKey('vod-history-hongguo-hg1'));
     await tester.tap(find.descendant(of: tile, matching: find.byTooltip('vod_history_delete')));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('TVBox一剧'), findsNothing);
+    expect(find.text('红果一剧'), findsNothing);
   });
 }

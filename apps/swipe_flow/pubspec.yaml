@@ -2,7 +2,7 @@ name: swipe_flow
 description: SwipeFlow (刷流), a third-party live stream aggregator (docs/specs/ENGINEERING.md). The app shell (M12) - entry, routes, home, languages, Android and Windows.
 publish_to: none
 # SwipeFlow first own release, aligned with the upstream v6.0.0+6000 base.
-version: 6.2.1+6039
+version: 6.2.1+6040
 
 environment:
   sdk: ^3.14.0
@@ -106,7 +106,6 @@ dependencies:
   vod_bilibili: any
   vod_douyin: any
   vod_hongguo: any
-  vod_tvbox: any
   # 3.x's install folders from the uninstall entries (the 3.x data import)
   # and the Windows start-up entry.
   win32_registry: ^3.0.3

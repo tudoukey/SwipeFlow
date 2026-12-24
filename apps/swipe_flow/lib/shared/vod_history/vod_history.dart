@@ -20,10 +20,7 @@ enum VodHistorySource {
   bilibili('bilibili_vod_title'),
 
   /// YouTube videos (`overseas_local_marks`, kind `history`).
-  youtube('youtube_vod_title'),
-
-  /// TVBox subscription videos (`film_local_marks`, kind `progress`).
-  tvbox('tvbox_title');
+  youtube('youtube_vod_title');
 
   new(this.labelKey);
 
@@ -54,8 +51,7 @@ class VodHistoryEntry {
   /// Which source the entry belongs to.
   final VodHistorySource source;
 
-  /// The source's own item id (video/series/drama/book id; TVBox ids
-  /// are site-scoped as stored).
+  /// The source's own item id (video/series/drama/book id).
   final String itemId;
 
   /// Display title (caption for the short-video sources).
@@ -71,10 +67,10 @@ class VodHistoryEntry {
   final String author;
 
   /// The stored display payload, for rebuilding the source's own
-  /// detail page arguments (TVBox site, YouTube video, ...).
+  /// detail page arguments (Bilibili part, YouTube video, ...).
   final Map<String, Object?> payload;
 
-  /// Last-watched episode index (Hongguo/film/Bilibili part), or null.
+  /// Last-watched episode index (Hongguo/Bilibili part), or null.
   final int? episodeIndex;
 
   /// Episode wording the source recorded (episode number or part
@@ -96,7 +92,7 @@ class VodHistoryEntry {
 
 /// Aggregates the sources' on-device history/progress tables into
 /// one newest-first list. No table is reshaped: sources that already
-/// record progress (Hongguo, TVBox) are read
+/// record progress (Hongguo) are read
 /// as they are; the ones that only had collect/watch-later marks
 /// (Douyin, YouTube) gain `history` rows in their existing
 /// marks tables, and Bilibili, which had no local table at all, uses
@@ -138,18 +134,12 @@ abstract final class VodHistoryStore {
             entry.source.name,
             entry.itemId,
           ]);
-        case VodHistorySource.tvbox:
-          await db.run("DELETE FROM film_local_marks WHERE kind = 'progress' AND platform = ? AND item_id = ?", [
-            entry.source.name,
-            entry.itemId,
-          ]);
       }
     });
   }
 
   /// Clears one [source]'s history, or every source's when null. The
-  /// same records [delete] removes, in bulk; follows, collects and the
-  /// TVBox subscription config stay.
+  /// same records [delete] removes, in bulk; follows and collects stay.
   static Future<void> clear(StoreDatabase db, {VodHistorySource? source}) async {
     final sources = source == null ? VodHistorySource.values : [source];
     await db.write({for (final each in sources) ..._tablesOf(each)}, () async {
@@ -163,8 +153,6 @@ abstract final class VodHistoryStore {
             await db.run("DELETE FROM bilibili_local_marks WHERE kind = 'history'");
           case VodHistorySource.youtube:
             await db.run("DELETE FROM overseas_local_marks WHERE kind = 'history' AND platform = ?", [each.name]);
-          case VodHistorySource.tvbox:
-            await db.run("DELETE FROM film_local_marks WHERE kind = 'progress' AND platform = ?", [each.name]);
         }
       }
     });
@@ -231,7 +219,6 @@ abstract final class VodHistoryStore {
     VodHistorySource.hongguo => {StoreTables.hongguoLocalMarks},
     VodHistorySource.bilibili => {StoreTables.bilibiliLocalMarks},
     VodHistorySource.youtube => {StoreTables.overseasLocalMarks},
-    VodHistorySource.tvbox => {StoreTables.filmLocalMarks},
   };
 
   static Future<List<VodHistoryEntry>> _listSource(StoreDatabase db, VodHistorySource source) async {
@@ -312,25 +299,6 @@ abstract final class VodHistoryStore {
                 at: _int(row.data['at']),
                 positionMs: _int(payload['positionMs']),
                 durationMs: _int(payload['durationMs']),
-              ),
-        ];
-      case VodHistorySource.tvbox:
-        final rows = await db.rows(
-          'SELECT item_id, payload, at FROM film_local_marks '
-          "WHERE kind = 'progress' AND platform = ? ORDER BY at DESC",
-          [source.name],
-        );
-        return [
-          for (final row in rows)
-            if (_payload(row.data['payload']) case final payload?)
-              VodHistoryEntry(
-                source: source,
-                itemId: '${row.data['item_id']}',
-                title: _text(payload, 'title'),
-                coverUrl: _text(payload, 'coverUrl'),
-                payload: payload,
-                at: _int(row.data['at']),
-                episodeIndex: _intOrNull(payload['episodeIndex']),
               ),
         ];
     }
