@@ -87,6 +87,24 @@ class _TvBoxDetailPageState extends ConsumerState<TvBoxDetailPage> {
     if (result.url.isEmpty || (result.parse && !isTvBoxDirectMediaUrl(result.url))) {
       throw StateError(result.message.isEmpty ? i18n('tvbox_parse_needed') : result.message);
     }
+    if (isTvBoxCloudEpisodeUrl(episode.url)) {
+      // Cloud drive qualities are already direct, signed streams sharing the
+      // same headers: switching quality reuses them without saving the file
+      // into the drive a second time.
+      FilmStream build(String selectedUrl) => FilmStream(
+        url: selectedUrl,
+        headers: result.headers,
+        options: [
+          for (final stream in result.streams)
+            FilmStreamOption(
+              label: stream.label,
+              selected: stream.url == selectedUrl,
+              resolve: () async => build(stream.url),
+            ),
+        ],
+      );
+      return build(result.url);
+    }
     return FilmStream(
       url: result.url,
       headers: result.headers,

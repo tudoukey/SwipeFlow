@@ -27,7 +27,7 @@ class TvBoxPage extends ConsumerStatefulWidget {
   ConsumerState<TvBoxPage> createState() => _TvBoxPageState();
 }
 
-enum _Tab { browse, followed }
+enum _Tab { browse, followed, history }
 
 class _TvBoxPageState extends ConsumerState<TvBoxPage> {
   _Tab _tab = _Tab.browse;
@@ -45,6 +45,7 @@ class _TvBoxPageState extends ConsumerState<TvBoxPage> {
   bool _hasMore = false;
 
   List<({TvBoxSite site, TvBoxVod vod})> _followed = const [];
+  List<Map<String, Object?>> _history = const [];
   ({TvBoxSite site, TvBoxVod vod})? _selected;
 
   TvBoxClient get _client => ref.read(tvboxClientProvider);
@@ -167,6 +168,71 @@ class _TvBoxPageState extends ConsumerState<TvBoxPage> {
     }
   }
 
+  Future<void> _loadHistory() async {
+    final payloads = await FilmMarks.list(ref, 'progress', 'tvbox');
+    if (mounted) setState(() => _history = payloads);
+  }
+
+  String? _historyItemId(Map<String, Object?> payload) {
+    final siteKey = '${payload['siteKey'] ?? ''}'.trim();
+    final id = '${payload['id'] ?? ''}'.trim();
+    if (siteKey.isEmpty || id.isEmpty) return null;
+    return '$siteKey:$id';
+  }
+
+  Future<void> _removeHistory(Map<String, Object?> payload) async {
+    final itemId = _historyItemId(payload);
+    if (itemId == null) return;
+    await FilmMarks.remove(ref, 'progress', 'tvbox', itemId);
+    if (!mounted) return;
+    await _loadHistory();
+  }
+
+  Future<void> _confirmClearHistory() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(i18n('tvbox_history_clear')),
+        content: Text(i18n('tvbox_history_clear_confirm')),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(i18n('cancel'))),
+          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: Text(i18n('clear'))),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    for (final payload in List<Map<String, Object?>>.of(_history)) {
+      final itemId = _historyItemId(payload);
+      if (itemId != null) await FilmMarks.remove(ref, 'progress', 'tvbox', itemId);
+    }
+    if (!mounted) return;
+    await _loadHistory();
+  }
+
+  void _openHistory(Map<String, Object?> payload) {
+    final entry = tvboxFromPayload(payload);
+    if (adaptiveTwoPaneActive(context)) {
+      setState(() => _selected = (site: entry.site, vod: entry.vod));
+      return;
+    }
+    unawaited(
+      Navigator.of(context)
+          .push<void>(
+            MaterialPageRoute(
+              builder: (_) => TvBoxDetailPage(
+                site: entry.site,
+                vod: entry.vod,
+                autoResume: true,
+                fallbackSites: _config?.sites ?? const [],
+              ),
+            ),
+          )
+          .then((_) {
+            if (_tab == _Tab.history) unawaited(_loadHistory());
+          }),
+    );
+  }
+
   void _openVod(TvBoxSite site, TvBoxVod vod) {
     if (vod.folder) {
       Navigator.of(context).push<void>(
@@ -189,6 +255,7 @@ class _TvBoxPageState extends ConsumerState<TvBoxPage> {
           )
           .then((_) {
             if (_tab == _Tab.followed) unawaited(_loadFollowed());
+            if (_tab == _Tab.history) unawaited(_loadHistory());
           }),
     );
   }
@@ -271,6 +338,7 @@ class _TvBoxPageState extends ConsumerState<TvBoxPage> {
   void _closeDetail() {
     setState(() => _selected = null);
     if (_tab == _Tab.followed) unawaited(_loadFollowed());
+    if (_tab == _Tab.history) unawaited(_loadHistory());
   }
 
   Future<void> _showSpiderLog() async {
@@ -320,6 +388,12 @@ class _TvBoxPageState extends ConsumerState<TvBoxPage> {
                     ),
                   ),
           ),
+          if (_tab == _Tab.history)
+            IconButton(
+              icon: const Icon(AppIcons.localClearHistory),
+              tooltip: i18n('tvbox_history_clear'),
+              onPressed: _history.isEmpty ? null : () => unawaited(_confirmClearHistory()),
+            ),
           IconButton(
             icon: const Icon(AppIcons.settings),
             tooltip: i18n('tvbox_config'),
@@ -340,11 +414,13 @@ class _TvBoxPageState extends ConsumerState<TvBoxPage> {
                       segments: [
                         ButtonSegment(value: _Tab.browse, label: Text(i18n('tvbox_tab_browse'))),
                         ButtonSegment(value: _Tab.followed, label: Text(i18n('film_tab_followed'))),
+                        ButtonSegment(value: _Tab.history, label: Text(i18n('tvbox_tab_history'))),
                       ],
                       selected: {_tab},
                       onSelectionChanged: (selection) {
                         setState(() => _tab = selection.single);
                         if (_tab == _Tab.followed) unawaited(_loadFollowed());
+                        if (_tab == _Tab.history) unawaited(_loadHistory());
                       },
                     ),
                     const Spacer(),
@@ -418,6 +494,7 @@ class _TvBoxPageState extends ConsumerState<TvBoxPage> {
         ],
       );
     }
+    if (_tab == _Tab.history) return _historyBody();
     if (!_configChecked || (_loading && _items.isEmpty && _config == null)) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -482,6 +559,46 @@ class _TvBoxPageState extends ConsumerState<TvBoxPage> {
       cards: [for (final vod in _items) TvBoxVodCard(vod: vod, onTap: () => _openVod(_site!, vod))],
       hasMore: _hasMore,
       onMore: _loading ? null : () => unawaited(_loadCategory()),
+    );
+  }
+
+  Widget _historyBody() {
+    if (_history.isEmpty) return Center(child: Text(i18n('tvbox_history_empty')));
+    return ListView.separated(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      itemCount: _history.length,
+      separatorBuilder: (_, _) => const Divider(height: 1),
+      itemBuilder: (context, index) {
+        final payload = _history[index];
+        final entry = tvboxFromPayload(payload);
+        final episodeIndex = (payload['episodeIndex'] as num?)?.toInt();
+        final routeFlag = '${payload['routeFlag'] ?? ''}'.trim();
+        final parts = <String>[
+          if (entry.site.name.isNotEmpty) entry.site.name,
+          if (episodeIndex != null)
+            i18n('tvbox_history_episode', args: {'n': '${(episodeIndex < 0 ? 0 : episodeIndex) + 1}'}),
+          if (routeFlag.isNotEmpty) i18n('tvbox_history_route', args: {'route': routeFlag}),
+        ];
+        return ListTile(
+          leading: SizedBox(
+            width: 44,
+            height: 60,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: FilmCover(url: entry.vod.coverUrl, title: entry.vod.title),
+            ),
+          ),
+          title: Text(entry.vod.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(parts.join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
+          trailing: IconButton(
+            icon: const Icon(AppIcons.delete),
+            tooltip: i18n('tvbox_history_remove'),
+            onPressed: () => unawaited(_removeHistory(payload)),
+          ),
+          onTap: () => _openHistory(payload),
+          onLongPress: () => unawaited(_removeHistory(payload)),
+        );
+      },
     );
   }
 }

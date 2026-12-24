@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:vod_tvbox/src/cloud_drive.dart';
 import 'package:vod_tvbox/src/flex.dart';
 import 'package:vod_tvbox/src/models.dart';
 import 'package:vod_tvbox/src/protocol.dart';
@@ -149,11 +150,13 @@ final class TvBoxClient {
     TvBoxNetConfigSink? netConfigSink,
     TvBoxWebSniffer? webSniffer,
     String Function()? tmdbApiKey,
+    TvBoxCloudDriveResolver? cloudDrive,
   }) : _injectedTransport = transport,
        _spiderHost = spiderHost,
        _netConfigSink = netConfigSink,
        _webSniffer = webSniffer,
        _tmdbApiKey = tmdbApiKey,
+       _cloudDrive = cloudDrive,
        _userAgent = userAgent.trim().isEmpty ? tvBoxUserAgent : userAgent.trim();
 
   final TvBoxTransport? _injectedTransport;
@@ -161,6 +164,7 @@ final class TvBoxClient {
   final TvBoxNetConfigSink? _netConfigSink;
   final TvBoxWebSniffer? _webSniffer;
   final String Function()? _tmdbApiKey;
+  final TvBoxCloudDriveResolver? _cloudDrive;
 
   TvBoxTransport get _transport => _injectedTransport ?? _defaultTransport;
 
@@ -1011,11 +1015,51 @@ final class TvBoxClient {
       deadline: DateTime.now().add(_detailEnrichTimeout),
     ).timeout(_detailEnrichTimeout, onTimeout: () => <TvBoxVod>[vod]);
     if (enriched.isNotEmpty) vod = enriched.first;
-    return TvBoxVodDetail(
-      vod: vod,
-      routes: result.routes.isEmpty ? const [] : result.routes.first,
-      sourceSite: sourceSite,
-    );
+    var routes = result.routes.isEmpty ? const <TvBoxPlayRoute>[] : result.routes.first;
+    final cloudDrive = _cloudDrive;
+    if (cloudDrive != null && routes.isNotEmpty) {
+      routes = await _expandCloudRoutes(cloudDrive, routes);
+    }
+    return TvBoxVodDetail(vod: vod, routes: routes, sourceSite: sourceSite);
+  }
+
+  /// Replaces cloud drive share links in the episode list with the video
+  /// files listed inside those shares (6.2.1+6039).
+  Future<List<TvBoxPlayRoute>> _expandCloudRoutes(
+    TvBoxCloudDriveResolver cloudDrive,
+    List<TvBoxPlayRoute> routes,
+  ) async {
+    final expanded = <TvBoxPlayRoute>[];
+    for (final route in routes) {
+      final episodes = <TvBoxEpisode>[];
+      final seenShares = <String>{};
+      for (final episode in route.episodes) {
+        final share = detectCloudShare(episode.url);
+        if (share == null) {
+          episodes.add(TvBoxEpisode(name: episode.name, url: episode.url, index: episodes.length));
+          continue;
+        }
+        final shareKey = '${share.provider.name}|${share.shareId}|${share.passcode}';
+        if (!seenShares.add(shareKey)) continue;
+        final files = await cloudDrive.listEpisodes(share);
+        if (files.isEmpty) {
+          episodes.add(TvBoxEpisode(name: episode.name, url: episode.url, index: episodes.length));
+          continue;
+        }
+        final multipleEpisodes = route.episodes.length > 1;
+        for (final file in files) {
+          episodes.add(
+            TvBoxEpisode(
+              name: multipleEpisodes && files.length > 1 ? '${episode.name} · ${file.name}' : file.name,
+              url: encodeTvBoxCloudEpisodeUrl(share, file),
+              index: episodes.length,
+            ),
+          );
+        }
+      }
+      if (episodes.isNotEmpty) expanded.add(TvBoxPlayRoute(flag: route.flag, episodes: episodes));
+    }
+    return expanded.isEmpty ? routes : expanded;
   }
 
   bool _hasEpisodes(_SiteResult result) =>
@@ -1222,6 +1266,15 @@ final class TvBoxClient {
   /// directly when they look like media; otherwise the site's `json:`
   /// playUrl or the first matching type-1 parse rule is tried.
   Future<TvBoxPlayResult> play(TvBoxSite site, String flag, String episodeUrl) async {
+    final cloudDrive = _cloudDrive;
+    if (cloudDrive != null) {
+      final cloudEpisode = parseTvBoxCloudEpisodeUrl(episodeUrl);
+      if (cloudEpisode != null) {
+        return cloudDrive.playEpisode(cloudEpisode.share, cloudEpisode.episode);
+      }
+      final directShare = detectCloudShare(episodeUrl);
+      if (directShare != null) return cloudDrive.playShare(directShare);
+    }
     var result = switch (site.type) {
       TvBoxSiteType.t4 => _parsePlay(site, await _t4Call(site, {'play': episodeUrl, 'flag': flag})),
       TvBoxSiteType.cmsJson || TvBoxSiteType.cmsXml => TvBoxPlayResult(
@@ -1233,6 +1286,10 @@ final class TvBoxClient {
       TvBoxSiteType.spider => await _spiderPlay(site, flag, episodeUrl),
       TvBoxSiteType.other => throw _unsupported(site),
     };
+    if (cloudDrive != null && result.url.trim().isNotEmpty) {
+      final resultShare = detectCloudShare(result.url);
+      if (resultShare != null) return cloudDrive.playShare(resultShare);
+    }
     if (result.parse && result.url.isNotEmpty) {
       result = await _jsonParse(flag, result);
     }

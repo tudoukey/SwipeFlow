@@ -5,5 +5,6 @@
 library;
 
 export 'src/client.dart';
+export 'src/cloud_drive.dart';
 export 'src/models.dart';
 export 'src/protocol.dart';

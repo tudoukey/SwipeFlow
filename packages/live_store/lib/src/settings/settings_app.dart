@@ -235,6 +235,49 @@ abstract final class _AppSettings {
     max: 120,
   );
 
+  /// New (6.2.1+6039): one cookie per cloud drive shared by every TVBox
+  /// subscription; when the drive rotates `__puus` the new cookie replaces
+  /// the old one immediately. Local only: cookies are credentials and never
+  /// go into backups.
+  static const panSharedCookieEnabled = BoolSetting(
+    'panSharedCookieEnabled',
+    section: 'app',
+    defaultValue: true,
+    scope: SettingScope.local,
+  );
+
+  /// Quark cloud drive Cookie for TVBox share playback (6.2.1+6039), local only.
+  static const quarkCookie = StringSetting(
+    'quarkCookie',
+    section: 'app',
+    defaultValue: '',
+    scope: SettingScope.local,
+  );
+
+  /// UC cloud drive Cookie for TVBox share playback (6.2.1+6039), local only.
+  static const ucCookie = StringSetting(
+    'ucCookie',
+    section: 'app',
+    defaultValue: '',
+    scope: SettingScope.local,
+  );
+
+  /// Baidu cloud drive Cookie (contains BDUSS) for TVBox share playback (6.2.1+6039), local only.
+  static const baiduCookie = StringSetting(
+    'baiduCookie',
+    section: 'app',
+    defaultValue: '',
+    scope: SettingScope.local,
+  );
+
+  /// China Mobile cloud drive Authorization or Cookie for TVBox share playback (6.2.1+6039), local only.
+  static const mobile139Cookie = StringSetting(
+    'mobile139Cookie',
+    section: 'app',
+    defaultValue: '',
+    scope: SettingScope.local,
+  );
+
   // ---- favorite (favorite_room_controller.dart:16-24) ----
 
   /// Platforms shown on the home tabs, in order.
@@ -355,6 +398,11 @@ abstract final class _AppSettings {
     floatingMascotEnabled,
     floatingMascotStyle,
     floatingMascotSize,
+    panSharedCookieEnabled,
+    quarkCookie,
+    ucCookie,
+    baiduCookie,
+    mobile139Cookie,
     hotAreasList,
     preferPlatform,
     historyLimit,

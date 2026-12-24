@@ -376,6 +376,11 @@ const Map<String, Object> newInV4 = {
   'floatingMascotEnabled': false, // 6.2.1+6037: the floating mascot overlay is opt-in
   'floatingMascotStyle': 'cycle', // 6.2.1+6037: both mascots take turns
   'floatingMascotSize': 72, // 6.2.1+6038: the mascot's size in dp
+  'panSharedCookieEnabled': true, // 6.2.1+6039: cloud cookies shared across subscriptions
+  'quarkCookie': '', // 6.2.1+6039: empty makes no Quark requests
+  'ucCookie': '', // 6.2.1+6039: empty makes no UC requests
+  'baiduCookie': '', // 6.2.1+6039: empty makes no Baidu requests
+  'mobile139Cookie': '', // 6.2.1+6039: empty makes no 139 requests
 };
 
 /// The range of every number setting: 3.x's clamps on start and on a backup

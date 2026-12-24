@@ -148,6 +148,22 @@ abstract final class Settings {
   /// Size of the floating overlay in dp (48..120, default 72).
   static const IntSetting floatingMascotSize = _AppSettings.floatingMascotSize;
 
+  /// Cross-subscription cloud drive cookies (6.2.1+6039): one cookie per
+  /// drive shared by every TVBox subscription; a rotated cookie replaces it.
+  static const BoolSetting panSharedCookieEnabled = _AppSettings.panSharedCookieEnabled;
+
+  /// Quark cloud drive Cookie.
+  static const StringSetting quarkCookie = _AppSettings.quarkCookie;
+
+  /// UC cloud drive Cookie.
+  static const StringSetting ucCookie = _AppSettings.ucCookie;
+
+  /// Baidu cloud drive Cookie (contains BDUSS).
+  static const StringSetting baiduCookie = _AppSettings.baiduCookie;
+
+  /// China Mobile cloud drive Authorization or Cookie.
+  static const StringSetting mobile139Cookie = _AppSettings.mobile139Cookie;
+
   // ---- favorite (favorite_room_controller.dart:16-24) ----
   /// Platforms shown on the home tabs, in order.
   static const StringListSetting hotAreasList = _AppSettings.hotAreasList;

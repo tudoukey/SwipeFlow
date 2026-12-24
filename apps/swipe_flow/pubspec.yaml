@@ -2,7 +2,7 @@ name: swipe_flow
 description: SwipeFlow (刷流), a third-party live stream aggregator (docs/specs/ENGINEERING.md). The app shell (M12) - entry, routes, home, languages, Android and Windows.
 publish_to: none
 # SwipeFlow first own release, aligned with the upstream v6.0.0+6000 base.
-version: 6.2.1+6038
+version: 6.2.1+6039
 
 environment:
   sdk: ^3.14.0

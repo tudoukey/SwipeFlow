@@ -46,6 +46,56 @@ void _addVideoSettings(_Catalog c) {
       keywords: ['TVBox', 'TMDB', '海报', 'poster', 'api key', '刮削', '影视'],
       when: _android,
     )
+    // 6.2.1+6039: the four cloud drive accounts shared by every TVBox
+    // subscription, with automatic write-back of rotated cookies.
+    ..group = 'settings_group_cloud_drive'
+    ..toggle(
+      'pan_shared_cookie',
+      'pan_shared_cookie',
+      Settings.panSharedCookieEnabled,
+      AppIcons.backup,
+      desc: 'pan_shared_cookie_desc',
+      keywords: ['网盘', 'Cookie', '共享', '跨订阅', '夸克', 'UC', '百度', '移动', 'cloud', 'pan'],
+      when: _android,
+    )
+    ..add(
+      'quark_cookie',
+      'quark_cookie',
+      (context, entry) => PanCookieTile(entry: entry, setting: Settings.quarkCookie, helperKey: 'pan_cookie_helper'),
+      desc: 'quark_cookie_desc',
+      settings: [Settings.quarkCookie],
+      keywords: ['夸克', 'quark', 'Cookie', '网盘', 'TVBox'],
+      when: _android,
+    )
+    ..add(
+      'uc_cookie',
+      'uc_cookie',
+      (context, entry) => PanCookieTile(entry: entry, setting: Settings.ucCookie, helperKey: 'pan_cookie_helper'),
+      desc: 'uc_cookie_desc',
+      settings: [Settings.ucCookie],
+      keywords: ['UC', 'uc', 'Cookie', '网盘', 'TVBox'],
+      when: _android,
+    )
+    ..add(
+      'baidu_cookie',
+      'baidu_cookie',
+      (context, entry) => PanCookieTile(entry: entry, setting: Settings.baiduCookie, helperKey: 'pan_cookie_helper'),
+      desc: 'baidu_cookie_desc',
+      settings: [Settings.baiduCookie],
+      keywords: ['百度', 'baidu', 'BDUSS', 'Cookie', '网盘', 'TVBox'],
+      when: _android,
+    )
+    ..add(
+      'mobile139_cookie',
+      'mobile139_cookie',
+      (context, entry) =>
+          PanCookieTile(entry: entry, setting: Settings.mobile139Cookie, helperKey: 'pan_cookie_helper'),
+      desc: 'mobile139_cookie_desc',
+      settings: [Settings.mobile139Cookie],
+      keywords: ['移动', '139', '中国移动', 'Authorization', 'Cookie', '网盘', 'TVBox'],
+      when: _android,
+    )
+    ..group = 'playback_hud_title'
     ..link(
       'playback_hud',
       'playback_hud_title',

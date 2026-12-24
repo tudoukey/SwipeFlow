@@ -963,4 +963,93 @@ https://live.example.com/hunan.m3u8
     expect(utf8.decode(decodeTvBoxDeflateBody(zlib)!), '{"list":[1,2,3]}');
     expect(decodeTvBoxDeflateBody(utf8.encode('not deflate')), isNull);
   });
+
+  group('cloud drive share links', () {
+    test('detects Quark, UC, Baidu and 139 shares with passcodes', () {
+      final quark = detectCloudShare('https://pan.quark.cn/s/abc123XYZ?pwd=9f2k');
+      expect(quark, isNotNull);
+      expect(quark!.provider, TvBoxCloudProvider.quark);
+      expect(quark.shareId, 'abc123XYZ');
+      expect(quark.passcode, '9f2k');
+
+      final uc = detectCloudShare('链接：https://drive.uc.cn/s/42e08284433b4 提取码：NZQb 复制内容打开UC网盘');
+      expect(uc!.provider, TvBoxCloudProvider.uc);
+      expect(uc.shareId, '42e08284433b4');
+      expect(uc.passcode, 'NZQb');
+
+      final baidu = detectCloudShare('https://pan.baidu.com/s/1ZJlsIF4s0Euc71AyDM0hnw 提取码: ab12');
+      expect(baidu!.provider, TvBoxCloudProvider.baidu);
+      expect(baidu.shareId, '1ZJlsIF4s0Euc71AyDM0hnw');
+      expect(baidu.passcode, 'ab12');
+
+      final baiduInit = detectCloudShare('https://pan.baidu.com/share/init?surl=ZJlsIF4s0Euc71AyDM0hnw&pwd=ab12');
+      expect(baiduInit!.provider, TvBoxCloudProvider.baidu);
+      expect(baiduInit.shareId, 'ZJlsIF4s0Euc71AyDM0hnw');
+      expect(baiduInit.passcode, 'ab12');
+
+      final mobile = detectCloudShare('https://yun.139.com/shareweb/#/w/i/2qidG1XEkUKi0 提取码:d78q');
+      expect(mobile!.provider, TvBoxCloudProvider.mobile139);
+      expect(mobile.shareId, '2qidG1XEkUKi0');
+      expect(mobile.passcode, 'd78q');
+
+      final mobilePwd = detectCloudShare('https://yun.139.com/shareweb/#/w/i/2qidG1XEkUKi0?pwd=d78q');
+      expect(mobilePwd!.provider, TvBoxCloudProvider.mobile139);
+      expect(mobilePwd.shareId, '2qidG1XEkUKi0');
+      expect(mobilePwd.passcode, 'd78q');
+
+      final mobileQuery = detectCloudShare('https://yun.139.com/shareweb/index.html?linkID=2xTrGM6yFun6u&pwd=f6ro');
+      expect(mobileQuery!.provider, TvBoxCloudProvider.mobile139);
+      expect(mobileQuery.shareId, '2xTrGM6yFun6u');
+      expect(mobileQuery.passcode, 'f6ro');
+    });
+
+    test('detects push_agent wrapped and local proxy links', () {
+      final wrapped = detectCloudShare(
+        'http://127.0.0.1:10079?do=push_agent&api=python&type=m3u8&url=https%3A%2F%2Fpan.quark.cn%2Fs%2FpushedId%3Fpwd%3Dq1w2',
+      );
+      expect(wrapped!.provider, TvBoxCloudProvider.quark);
+      expect(wrapped.shareId, 'pushedId');
+      expect(wrapped.passcode, 'q1w2');
+
+      final paramId = detectCloudShare('push_agent://quark?share_id=directId&pwd=z9y8');
+      expect(paramId!.provider, TvBoxCloudProvider.quark);
+      expect(paramId.shareId, 'directId');
+      expect(paramId.passcode, 'z9y8');
+
+      final local = detectCloudShare('http://127.0.0.1:10079/1/0/null/https://drive.uc.cn/s/ucProxyId');
+      expect(local!.provider, TvBoxCloudProvider.uc);
+      expect(local.shareId, 'ucProxyId');
+
+      expect(detectCloudShare('https://example.com/watch/1'), isNull);
+      expect(detectCloudShare(''), isNull);
+    });
+
+    test('cloud episode urls round-trip share and file fields', () {
+      const share = TvBoxCloudShare(provider: TvBoxCloudProvider.quark, shareId: 'abc', passcode: 'pp');
+      const episode = TvBoxCloudEpisode(
+        name: '第1集',
+        index: 0,
+        fileId: 'fid1',
+        fileToken: 'tok1',
+        fileName: '第1集.mp4',
+        path: '/剧/第1集.mp4',
+        parentPath: 'dir1',
+        size: 1234,
+      );
+      final url = encodeTvBoxCloudEpisodeUrl(share, episode);
+      expect(isTvBoxCloudEpisodeUrl(url), isTrue);
+      final parsed = parseTvBoxCloudEpisodeUrl(url);
+      expect(parsed, isNotNull);
+      expect(parsed!.share.provider, TvBoxCloudProvider.quark);
+      expect(parsed.share.shareId, 'abc');
+      expect(parsed.share.passcode, 'pp');
+      expect(parsed.episode.fileId, 'fid1');
+      expect(parsed.episode.fileToken, 'tok1');
+      expect(parsed.episode.name, '第1集');
+      expect(parsed.episode.fileName, '第1集.mp4');
+      expect(parsed.episode.path, '/剧/第1集.mp4');
+      expect(parsed.episode.parentPath, 'dir1');
+      expect(parseTvBoxCloudEpisodeUrl('https://pan.quark.cn/s/abc'), isNull);
+    });
+  });
 }
