@@ -614,7 +614,6 @@ class FloatingMascotService : Service() {
             .setOngoing(true)
             .setShowWhen(false)
             .setOnlyAlertOnce(true)
-            .setSilent(true)
             .setCategory(Notification.CATEGORY_SERVICE)
             .build()
     }
