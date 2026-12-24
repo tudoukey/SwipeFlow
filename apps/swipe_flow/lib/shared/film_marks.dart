@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_store/live_store.dart';
@@ -95,6 +97,143 @@ abstract final class FilmMarks {
   static StoreDatabase _db(WidgetRef ref) => ref.read(storeProvider).database;
 }
 
+/// Whether [url] is an inline `data:` image URI.
+bool _isCoverDataUri(String url) => url.length >= 5 && url.substring(0, 5).toLowerCase() == 'data:';
+
+/// Decodes an inline `data:image/...;base64,...` cover to bytes; null when
+/// malformed. Non-base64 payloads (e.g. `data:image/svg+xml,...`) are
+/// percent-decoded instead.
+Uint8List? _decodeCoverDataUri(String url) {
+  if (!_isCoverDataUri(url)) return null;
+  final comma = url.indexOf(',');
+  if (comma < 0) return null;
+  final meta = url.substring(5, comma).toLowerCase();
+  final payload = url.substring(comma + 1).trim();
+  if (payload.isEmpty) return null;
+  try {
+    if (meta.contains(';base64')) {
+      final normalized = payload.replaceAll(RegExp(r'\s+'), '').replaceAll('-', '+').replaceAll('_', '/');
+      return base64.decode(base64.normalize(normalized));
+    }
+    return Uint8List.fromList(utf8.encode(Uri.decodeComponent(payload)));
+  } on Object {
+    return null;
+  }
+}
+
+/// Cache key of a cover: the URL plus the request headers that select what
+/// the CDN serves. Inline data URIs are keyed by a short fingerprint so the
+/// whole payload is not kept a second time as a map key.
+String _coverCacheKey(String url, Map<String, String> headers) {
+  if (_isCoverDataUri(url)) return 'data:${url.length}:${url.hashCode}';
+  if (headers.isEmpty) return url;
+  final names = headers.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  final parts = [for (final name in names) '${name.toLowerCase()}=${headers[name]}'];
+  return '$url|${parts.join('&')}';
+}
+
+/// Small bounded LRU of fetched cover bytes: keeps scrolling grids from
+/// re-downloading and re-decoding posters, without growing without limit.
+abstract final class _CoverBytesCache {
+  static const int _maxEntries = 80;
+  static const int _maxTotalBytes = 32 * 1024 * 1024;
+  static const int _maxEntryBytes = 2 * 1024 * 1024;
+  static final LinkedHashMap<String, Uint8List> _entries = LinkedHashMap<String, Uint8List>();
+  static int _totalBytes = 0;
+
+  static Uint8List? get(String key) {
+    final bytes = _entries.remove(key);
+    if (bytes != null) _entries[key] = bytes;
+    return bytes;
+  }
+
+  static void put(String key, Uint8List bytes) {
+    if (bytes.isEmpty || bytes.length > _maxEntryBytes) return;
+    final previous = _entries.remove(key);
+    if (previous != null) _totalBytes -= previous.length;
+    _entries[key] = bytes;
+    _totalBytes += bytes.length;
+    while (_entries.isNotEmpty && (_entries.length > _maxEntries || _totalBytes > _maxTotalBytes)) {
+      final oldest = _entries.keys.first;
+      final removed = _entries.remove(oldest);
+      if (removed != null) _totalBytes -= removed.length;
+    }
+  }
+
+  static void remove(String key) {
+    final removed = _entries.remove(key);
+    if (removed != null) _totalBytes -= removed.length;
+  }
+}
+
+/// Trust-all HTTP client used only for cover art: many TVBox poster CDNs
+/// serve self-signed or expired certificates, which Flutter's default
+/// `Image.network` rejects. The app-wide [HttpOverrides] is left untouched.
+abstract final class _TrustAllCoverClient {
+  static const Duration requestTimeout = Duration(seconds: 12);
+  static const int maxBytes = 10 * 1024 * 1024;
+
+  static final HttpClient _client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 8)
+    ..badCertificateCallback = (_, __, ___) => true;
+
+  /// Fetches [url] with [headers]; null on any failure, oversize or timeout.
+  static Future<Uint8List?> fetch(String url, Map<String, String> headers) async {
+    HttpClientRequest? opened;
+    try {
+      return await _download(url, headers, (request) => opened = request).timeout(requestTimeout);
+    } on Object {
+      // TimeoutException, HandshakeException, SocketException and aborts.
+      try {
+        opened?.abort();
+      } on Object {
+        // Already closed.
+      }
+      return null;
+    }
+  }
+
+  static Future<Uint8List?> _download(
+    String url,
+    Map<String, String> headers,
+    void Function(HttpClientRequest request) onRequest,
+  ) async {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || uri.host.isEmpty || (uri.scheme != 'http' && uri.scheme != 'https')) return null;
+    final request = await _client.getUrl(uri);
+    onRequest(request);
+    request
+      ..followRedirects = true
+      ..maxRedirects = 5;
+    headers.forEach((name, value) {
+      final key = name.trim();
+      final text = value.trim();
+      // Let dart:io negotiate compression and uncompress it itself.
+      if (key.isEmpty || text.isEmpty || key.toLowerCase() == 'accept-encoding') return;
+      request.headers.set(key, text);
+    });
+    final response = await request.close();
+    if (response.statusCode < 200 || response.statusCode >= 300 || response.contentLength > maxBytes) {
+      try {
+        await response.drain<void>();
+      } on Object {
+        // Ignore a broken body on a rejected response.
+      }
+      return null;
+    }
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in response) {
+      builder.add(chunk);
+      if (builder.length > maxBytes) {
+        request.abort();
+        return null;
+      }
+    }
+    if (builder.isEmpty) return null;
+    return builder.takeBytes();
+  }
+}
+
 /// A film cover; [headers] for CDNs that want a referer.
 class FilmCover extends StatefulWidget {
   /// Creates a cover for [url].
@@ -118,6 +257,11 @@ class _FilmCoverState extends State<FilmCover> {
   String? _filledUrl;
   String _fillNote = '';
   bool _fillStarted = false;
+
+  /// Decoded bytes of the current cover and the load key they belong to.
+  Uint8List? _bytes;
+  String _loadKey = '';
+  int _loadEpoch = 0;
 
   /// title -> (url, at); failures expire after 2 minutes so a
   /// transient rate-limit does not pin placeholders all session
@@ -156,6 +300,9 @@ class _FilmCoverState extends State<FilmCover> {
       _filledUrl = null;
       _fillNote = '';
       _fillStarted = false;
+      _bytes = null;
+      _loadKey = '';
+      _loadEpoch++;
     }
   }
 
@@ -275,38 +422,7 @@ class _FilmCoverState extends State<FilmCover> {
     return null;
   }
 
-  Widget _placeholder(BuildContext context) => ColoredBox(
-    color: Theme.of(context).colorScheme.surfaceContainerHighest,
-    child: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.movie_outlined, color: Theme.of(context).colorScheme.onSurfaceVariant),
-          if (_fillNote.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.all(4),
-              child: Text(
-                _fillNote,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.labelSmall,
-              ),
-            ),
-        ],
-      ),
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    var url = (_filledUrl ?? widget.url).trim();
-    if (url.startsWith('//')) url = 'https:$url';
-    if (_httpsRetry && url.startsWith('http://')) url = 'https://${url.substring(7)}';
-    if (url.isEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _fill());
-      return _placeholder(context);
-    }
+  Map<String, String> _headersFor(String url) {
     final headers = <String, String>{...?networkImageHeaders(url), ...widget.headers};
     if (!headers.keys.any((k) => k.toLowerCase() == 'referer')) {
       final uri = Uri.tryParse(url);
@@ -318,21 +434,110 @@ class _FilmCoverState extends State<FilmCover> {
             : '${uri.scheme}://${uri.host}/';
       }
     }
-    return Image.network(
-      url,
-      headers: headers,
+    return headers;
+  }
+
+  /// Starts loading the cover for [url] when it differs from the current
+  /// load; inline data URIs decode at once, network covers use the trust-all
+  /// client off the frame.
+  void _ensureLoaded(String url, Map<String, String> headers) {
+    final key = _coverCacheKey(url, headers);
+    if (_loadKey == key) return;
+    _loadKey = key;
+    final epoch = ++_loadEpoch;
+    final cached = _CoverBytesCache.get(key);
+    if (cached != null) {
+      _bytes = cached;
+      return;
+    }
+    _bytes = null;
+    if (_isCoverDataUri(url)) {
+      final inline = _decodeCoverDataUri(url);
+      if (inline == null || inline.isEmpty) {
+        _handleFailed(url);
+        return;
+      }
+      _CoverBytesCache.put(key, inline);
+      _bytes = inline;
+      return;
+    }
+    unawaited(
+      _TrustAllCoverClient.fetch(url, headers).then((bytes) {
+        if (!mounted || epoch != _loadEpoch) return;
+        if (bytes == null) {
+          _handleFailed(url);
+          return;
+        }
+        _CoverBytesCache.put(key, bytes);
+        setState(() => _bytes = bytes);
+      }),
+    );
+  }
+
+  /// A cover failed to load or decode: fill the poster by title when the
+  /// URL came from the list, and retry an `http` URL over `https` once.
+  void _handleFailed(String url) {
+    if (_filledUrl == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _fill());
+    }
+    if (!_httpsRetry && url.startsWith('http://')) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _httpsRetry = true);
+      });
+    }
+  }
+
+  Widget _placeholder(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ColoredBox(
+      color: colors.surfaceContainerHighest,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.movie_outlined, size: 34, color: colors.onSurfaceVariant),
+            if (_fillNote.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.all(4),
+                child: Text(
+                  _fillNote,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    var url = (_filledUrl ?? widget.url).trim();
+    if (url.startsWith('//')) url = 'https:$url';
+    if (_httpsRetry && url.startsWith('http://')) url = 'https://${url.substring(7)}';
+    if (url.isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _fill());
+      return _placeholder(context);
+    }
+    final headers = _headersFor(url);
+    _ensureLoaded(url, headers);
+    final bytes = _bytes;
+    if (bytes == null) return _placeholder(context);
+    return Image.memory(
+      bytes,
       fit: BoxFit.cover,
       frameBuilder: (context, child, frame, wasSynchronouslyLoaded) =>
           frame == null && !wasSynchronouslyLoaded ? _placeholder(context) : child,
       errorBuilder: (context, error, stack) {
-        if (_filledUrl == null) {
-          WidgetsBinding.instance.addPostFrameCallback((_) => _fill());
-        }
-        if (!_httpsRetry && url.startsWith('http://')) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) setState(() => _httpsRetry = true);
-          });
-        }
+        _CoverBytesCache.remove(_loadKey);
+        _handleFailed(url);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _bytes != null) setState(() => _bytes = null);
+        });
         return _placeholder(context);
       },
     );

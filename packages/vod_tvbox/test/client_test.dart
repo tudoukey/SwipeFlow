@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -562,6 +563,18 @@ void main() {
     final direct = await client.play(cmsSite, '线路1', 'https://cdn.example.com/1.m3u8');
     expect(direct.parse, isFalse);
     expect(direct.url, 'https://cdn.example.com/1.m3u8');
+  });
+
+  test('detail times out with a clear message instead of hanging', () async {
+    final client = clientWith((method, uri, headers, body) => Completer<_Result>().future);
+    await expectLater(
+      client.detail(cmsSite, '42'),
+      throwsA(
+        isA<TvBoxException>()
+            .having((e) => e.kind, 'kind', TvBoxErrorKind.http)
+            .having((e) => e.message, 'message', contains('超时')),
+      ),
+    );
   });
 
   test('CMS play falls through to a type-1 JSON parse rule', () async {

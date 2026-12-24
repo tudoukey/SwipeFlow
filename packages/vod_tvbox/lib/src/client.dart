@@ -895,6 +895,33 @@ final class TvBoxClient {
     return _withItems(result, await _enrichPosters(result.items)).page(pageNum);
   }
 
+  /// Time a single detail request may take before the chain moves on.
+  static const _detailOnceTimeout = Duration(seconds: 10);
+
+  /// Whole network budget of [detail] (single lookup, same-site search and
+  /// cross-site search); poster enrichment is capped separately after it.
+  static const _detailNetworkBudget = Duration(seconds: 22);
+
+  /// Same-site search-then-detail fallback: whole step and each detail.
+  static const _detailSearchTotalTimeout = Duration(seconds: 10);
+  static const _detailSearchItemTimeout = Duration(seconds: 6);
+
+  /// Cross-site search-then-detail fallback: whole step, search, each detail.
+  static const _detailCrossTotalTimeout = Duration(seconds: 12);
+  static const _detailCrossSearchTimeout = Duration(seconds: 8);
+  static const _detailCrossItemTimeout = Duration(seconds: 6);
+
+  /// Poster fill waited for while opening a detail page: show the page
+  /// with the original cover rather than block the episodes behind it.
+  static const _detailEnrichTimeout = Duration(seconds: 3);
+
+  /// [cap] bounded by the time left before [deadline]; zero when spent.
+  Duration _leftBefore(DateTime deadline, Duration cap) {
+    final left = deadline.difference(DateTime.now());
+    if (left <= Duration.zero) return Duration.zero;
+    return left < cap ? left : cap;
+  }
+
   /// Full detail with playback routes for [vodId] (passed through
   /// verbatim: spider ids are opaque, often bare numeric subject
   /// ids). 榜单/豆瓣类站点 (csp_Douban and friends) list Douban
@@ -904,31 +931,47 @@ final class TvBoxClient {
   /// is empty/routeless is retried, then same-site search by
   /// [title], then cross-site search over [fallbackSites], until a
   /// detail with episodes turns up. Metadata-only detail is kept
-  /// as the last resort instead of an error page.
+  /// as the last resort instead of an error page. Every step is
+  /// time-bounded so a dead site ends in an answer or a retryable
+  /// error instead of an endless spinner.
   Future<TvBoxVodDetail> detail(
     TvBoxSite site,
     String vodId, {
     String title = '',
     List<TvBoxSite> fallbackSites = const [],
   }) async {
-    _SiteResult result;
+    final trimmedTitle = title.trim();
+    final isSpider = site.type == TvBoxSiteType.spider;
+    final networkDeadline = DateTime.now().add(_detailNetworkBudget);
+    var result = _SiteResult();
     try {
-      result = await _detailOnce(site, vodId);
-      if (result.items.isEmpty && site.type == TvBoxSiteType.spider) {
-        result = await _detailOnce(site, vodId);
+      final firstLimit = _leftBefore(networkDeadline, _detailOnceTimeout);
+      if (firstLimit <= Duration.zero) throw TimeoutException('detail', _detailOnceTimeout);
+      var once = await _detailOnce(site, vodId).timeout(firstLimit);
+      // A spider detail answered empty (榜单/豆瓣 ids): retry once. Errors and
+      // timeouts skip the retry so a dead site does not cost double time.
+      if (once.items.isEmpty && isSpider) {
+        final retryLimit = _leftBefore(networkDeadline, _detailOnceTimeout);
+        if (retryLimit > Duration.zero) {
+          once = await _detailOnce(site, vodId).timeout(retryLimit);
+        }
+      }
+      result = once;
+    } on TimeoutException {
+      if (!isSpider || trimmedTitle.isEmpty) {
+        throw const TvBoxException(TvBoxErrorKind.http, '获取影片详情超时，请检查网络后重试');
       }
     } on Object {
-      if (site.type != TvBoxSiteType.spider || title.trim().isEmpty) rethrow;
-      result = _SiteResult();
+      if (!isSpider || trimmedTitle.isEmpty) rethrow;
     }
     TvBoxSite? sourceSite;
-    if (!_hasEpisodes(result) && title.trim().isNotEmpty) {
-      if (site.type == TvBoxSiteType.spider) {
-        final found = await _detailBySearch(site, title.trim(), vodId);
+    if (!_hasEpisodes(result) && trimmedTitle.isNotEmpty) {
+      if (isSpider) {
+        final found = await _detailBySearch(site, trimmedTitle, vodId, deadline: networkDeadline);
         if (found != null && _hasEpisodes(found)) result = found;
       }
       if (!_hasEpisodes(result) && fallbackSites.isNotEmpty) {
-        final cross = await _detailCrossSite(site, title.trim(), fallbackSites);
+        final cross = await _detailCrossSite(site, trimmedTitle, fallbackSites, deadline: networkDeadline);
         if (cross != null) {
           result = cross.result;
           sourceSite = cross.site;
@@ -963,7 +1006,11 @@ final class TvBoxClient {
         folder: vod.folder,
       );
     }
-    vod = (await _enrichPosters([vod])).first;
+    final enriched = await _enrichPosters(
+      [vod],
+      deadline: DateTime.now().add(_detailEnrichTimeout),
+    ).timeout(_detailEnrichTimeout, onTimeout: () => <TvBoxVod>[vod]);
+    if (enriched.isNotEmpty) vod = enriched.first;
     return TvBoxVodDetail(
       vod: vod,
       routes: result.routes.isEmpty ? const [] : result.routes.first,
@@ -993,13 +1040,24 @@ final class TvBoxClient {
   /// the same id is not filtered out up front — the earlier filter
   /// dropped the only hit on sites whose search returns the listed
   /// id — it is just tried after different-id hits.
-  Future<_SiteResult?> _detailBySearch(TvBoxSite site, String title, String vodId) async {
+  Future<_SiteResult?> _detailBySearch(
+    TvBoxSite site,
+    String title,
+    String vodId, {
+    DateTime? deadline,
+  }) async {
+    final capEnd = DateTime.now().add(_detailSearchTotalTimeout);
+    final totalDeadline = deadline == null || deadline.isAfter(capEnd) ? capEnd : deadline;
     try {
-      final page = await search(site, title, enrichPosters: false);
+      final searchLimit = _leftBefore(totalDeadline, _detailSearchTotalTimeout);
+      if (searchLimit <= Duration.zero) return null;
+      final page = await search(site, title, enrichPosters: false).timeout(searchLimit);
       final candidates = _rankHits(page.items, title, vodId);
-      for (final pick in candidates.take(4)) {
+      for (final pick in candidates.take(3)) {
+        final limit = _leftBefore(totalDeadline, _detailSearchItemTimeout);
+        if (limit <= Duration.zero) break;
         try {
-          final result = await _detailOnce(site, pick.id);
+          final result = await _detailOnce(site, pick.id).timeout(limit);
           if (_hasEpisodes(result)) return result;
         } on Object {
           continue;
@@ -1018,18 +1076,23 @@ final class TvBoxClient {
   Future<({TvBoxSite site, _SiteResult result})?> _detailCrossSite(
     TvBoxSite from,
     String title,
-    List<TvBoxSite> sites,
-  ) async {
+    List<TvBoxSite> sites, {
+    DateTime? deadline,
+  }) async {
     final candidates = [
       for (final site in sites)
         if (site.key != from.key && site.canSearch && site.quickSearch != 0 && !_isNoticeSite(site)) site,
     ]..sort((a, b) => _siteRank(a).compareTo(_siteRank(b)));
     if (candidates.isEmpty) return null;
+    final capEnd = DateTime.now().add(_detailCrossTotalTimeout);
+    final totalDeadline = deadline == null || deadline.isAfter(capEnd) ? capEnd : deadline;
     final capped = candidates.take(30).toList();
     final byKey = {for (final site in capped) site.key: site};
+    final searchLimit = _leftBefore(totalDeadline, _detailCrossSearchTimeout);
+    if (searchLimit <= Duration.zero) return null;
     List<TvBoxSearchHit> hits;
     try {
-      hits = await searchSites(capped, title, timeout: const Duration(seconds: 10));
+      hits = await searchSites(capped, title, timeout: searchLimit).timeout(searchLimit);
     } on Object {
       return null;
     }
@@ -1048,9 +1111,11 @@ final class TvBoxClient {
       }
     }
     ranked.sort((a, b) => a.rank.compareTo(b.rank));
-    for (final entry in ranked.take(6)) {
+    for (final entry in ranked.take(4)) {
+      final limit = _leftBefore(totalDeadline, _detailCrossItemTimeout);
+      if (limit <= Duration.zero) break;
       try {
-        final result = await _detailOnce(entry.site, entry.vod.id);
+        final result = await _detailOnce(entry.site, entry.vod.id).timeout(limit);
         if (_hasEpisodes(result)) return (site: entry.site, result: result);
       } on Object {
         continue;
@@ -1758,7 +1823,7 @@ final class TvBoxClient {
   /// (榜单页一页常有 50+ 条，旧上限 30 把后面的全漏了); failures keep the
   /// placeholder/original cover and the widget level fill retries on
   /// scroll.
-  Future<List<TvBoxVod>> _enrichPosters(List<TvBoxVod> items) async {
+  Future<List<TvBoxVod>> _enrichPosters(List<TvBoxVod> items, {DateTime? deadline}) async {
     final candidates = [
       for (var i = 0; i < items.length && i < 120; i++)
         if (items[i].title.trim().isNotEmpty) i,
@@ -1768,9 +1833,11 @@ final class TvBoxClient {
     var next = 0;
     Future<void> worker() async {
       while (next < candidates.length) {
+        if (deadline != null && !DateTime.now().isBefore(deadline)) return;
         final index = candidates[next++];
         final vod = out[index];
         if (vod.coverUrl.isNotEmpty && await _coverLoads(vod)) continue;
+        if (deadline != null && !DateTime.now().isBefore(deadline)) return;
         final hit = await _doubanLookup(vod.title, year: vod.year);
         if (hit == null || hit.pic.isEmpty) continue;
         out[index] = TvBoxVod(

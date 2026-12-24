@@ -55,6 +55,7 @@ class _TvBoxDetailPageState extends ConsumerState<TvBoxDetailPage> {
   }
 
   Future<void> _load() async {
+    if (mounted && _error != null) setState(() => _error = null);
     try {
       final detail = await _client.detail(widget.site, widget.vod.id, title: widget.vod.title, fallbackSites: widget.fallbackSites);
       final followed = await FilmMarks.isMarked(ref, 'follow', 'tvbox', tvboxItemId(widget.vod));
@@ -146,7 +147,19 @@ class _TvBoxDetailPageState extends ConsumerState<TvBoxDetailPage> {
         glass: glass,
         child: switch ((detail, _error)) {
           (null, final String error) => FilmErrorView(message: error, onRetry: () => unawaited(_load())),
-          (null, null) => const Center(child: CircularProgressIndicator()),
+          (null, null) => Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const CircularProgressIndicator(),
+                const SizedBox(height: 16),
+                Text(
+                  i18nChinese ? '正在获取影片详情…' : 'Loading details…',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ],
+            ),
+          ),
           (final TvBoxVodDetail detail, _) => _content(detail),
         },
       ),
