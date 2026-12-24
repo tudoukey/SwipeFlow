@@ -8,6 +8,7 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swipe_flow/app/hongguo_gateway.dart';
 import 'package:swipe_flow/app/services.dart';
+import 'package:swipe_flow/features/hongguo/hongguo_cover.dart';
 import 'package:swipe_flow/features/hongguo/hongguo_feed.dart';
 import 'package:swipe_flow/features/hongguo/hongguo_marks.dart';
 import 'package:swipe_flow/i18n/i18n.dart';
@@ -98,6 +99,13 @@ class _HongguoPlayerPageState extends ConsumerState<HongguoPlayerPage> {
   DateTime _shownAt = DateTime.now();
   bool _enteredSeries = false;
 
+  /// Playback routes resolved ahead of time, keyed by episode id. Only the
+  /// current item and its immediate successor keep an entry; the active
+  /// page takes its entry when it opens (and owns releasing it), so a
+  /// swipe does not wait for the upstream resolve and proxy registration.
+  /// No extra player session is created: only the proxy URL is prepared.
+  final Map<String, Future<HgPlayback>> _preloads = {};
+
   /// Pages to show: every episode of the one series, or one clip per
   /// series in the feed.
   List<({HgSeriesDetail detail, int position})> get _items => switch (widget.clips) {
@@ -115,6 +123,62 @@ class _HongguoPlayerPageState extends ConsumerState<HongguoPlayerPage> {
       entered,
     );
   }
+
+  String? _episodeIdAt(int index) {
+    final items = _items;
+    if (index < 0 || index >= items.length) return null;
+    final item = items[index];
+    if (item.position < 0 || item.position >= item.detail.episodes.length) return null;
+    return item.detail.episodes[item.position].id;
+  }
+
+  /// Resolves the playback URL of the item after the current one in the
+  /// background. Entries that are no longer the current item or its
+  /// successor (swiped past, went back, or the list changed) are released.
+  void _preloadNext() {
+    if (_fullscreen.stopRequested) return;
+    final currentId = _episodeIdAt(_position);
+    final nextId = _episodeIdAt(_position + 1);
+    final stale = [
+      for (final id in _preloads.keys)
+        if (id != currentId && id != nextId) id,
+    ];
+    if (stale.isNotEmpty) _releasePreloads(stale);
+    if (nextId == null || _preloads.containsKey(nextId)) return;
+    final client = ref.read(hongguoGatewayProvider);
+    final future = client.play(nextId);
+    // The active page awaits this future later; handle errors now so a
+    // failed preload never surfaces as an uncaught asynchronous error.
+    unawaited(future.then<void>((_) {}, onError: (Object _, StackTrace _) {}));
+    _preloads[nextId] = future;
+  }
+
+  /// Hands the pre-resolved playback for [episodeId] to the page opening
+  /// it; that page then owns (and releases) the route.
+  Future<HgPlayback>? _takePreload(String episodeId) => _preloads.remove(episodeId);
+
+  void _releasePreloads(Iterable<String> episodeIds) {
+    final ids = [
+      for (final id in episodeIds)
+        if (_preloads.containsKey(id)) id,
+    ];
+    if (ids.isEmpty) return;
+    final client = ref.read(hongguoGatewayProvider);
+    for (final episodeId in ids) {
+      final future = _preloads.remove(episodeId);
+      if (future == null) continue;
+      unawaited(
+        future
+            .then<void>(
+              (playback) => client.releaseStream(playback.routeId),
+              onError: (Object _, StackTrace _) {},
+            )
+            .catchError((Object _) {}),
+      );
+    }
+  }
+
+  void _releaseAllPreloads() => _releasePreloads(_preloads.keys.toList());
 
   Future<void> _watchSeries() async {
     final onWatchSeries = widget.onWatchSeries;
@@ -136,7 +200,15 @@ class _HongguoPlayerPageState extends ConsumerState<HongguoPlayerPage> {
     _fullscreen.addListener(_onFullscreen);
   }
 
+  @override
+  void didUpdateWidget(HongguoPlayerPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The clip feed grows as more pages load: the successor may now exist.
+    _preloadNext();
+  }
+
   void _onFullscreen() {
+    if (_fullscreen.stopRequested) _releaseAllPreloads();
     if (mounted) setState(() {});
   }
 
@@ -153,6 +225,7 @@ class _HongguoPlayerPageState extends ConsumerState<HongguoPlayerPage> {
   @override
   void dispose() {
     if (!_enteredSeries) _signalClip(_position);
+    _releaseAllPreloads();
     _fullscreen.removeListener(_onFullscreen);
     _fullscreen.dispose();
     _pages.dispose();
@@ -200,6 +273,7 @@ class _HongguoPlayerPageState extends ConsumerState<HongguoPlayerPage> {
                 _shownAt = DateTime.now();
               }
               setState(() => _position = index);
+              _preloadNext();
               if (widget.clipMode && index >= items.length - 3) widget.onNeedMoreClips?.call();
             },
             itemBuilder: (context, index) => _EpisodeView(
@@ -207,6 +281,10 @@ class _HongguoPlayerPageState extends ConsumerState<HongguoPlayerPage> {
               detail: items[index].detail,
               position: items[index].position,
               clipMode: widget.clipMode,
+              takePreload: _takePreload,
+              onOpened: () {
+                if (index == _position) _preloadNext();
+              },
               onCompleted: widget.clipMode
                   ? () {
                       if (index != _position) return;
@@ -393,6 +471,8 @@ class _EpisodeView extends ConsumerStatefulWidget {
     required this.fullscreen,
     this.onAspect,
     this.clipMode = false,
+    this.takePreload,
+    this.onOpened,
     this.onCompleted,
     this.onTitleTap,
     super.key,
@@ -406,6 +486,14 @@ class _EpisodeView extends ConsumerStatefulWidget {
 
   /// Clip feed preview: no progress saving, completion auto-advances.
   final bool clipMode;
+
+  /// Takes the playback resolved ahead of time for [episodeId], if the
+  /// feed prepared one; the page then owns that route.
+  final Future<HgPlayback>? Function(String episodeId)? takePreload;
+
+  /// Called once the active page has resolved its playback, so the feed
+  /// can start pre-resolving the next item without competing with this one.
+  final VoidCallback? onOpened;
   final VoidCallback? onCompleted;
   final VoidCallback? onTitleTap;
 
@@ -414,10 +502,14 @@ class _EpisodeView extends ConsumerStatefulWidget {
 }
 
 class _EpisodeViewState extends ConsumerState<_EpisodeView> {
+  /// How long `client.play` may take before the page reports a timeout.
+  static const Duration _playTimeout = Duration(seconds: 15);
+
   PlaybackSession? _session;
   StreamSubscription<PlaybackState>? _states;
   bool _paused = false;
   bool _stopped = false;
+  bool _started = false;
   HgPlayback? _playback;
   String _quality = '';
   String? _error;
@@ -476,19 +568,46 @@ class _EpisodeViewState extends ConsumerState<_EpisodeView> {
   Future<void> _open({String quality = ''}) async {
     if (_opening || _stopped) return;
     _opening = true;
+    if (_error != null && mounted) setState(() => _error = null);
+    final client = ref.read(hongguoGatewayProvider);
     try {
-      final client = ref.read(hongguoGatewayProvider);
       final previous = _playback;
-      final playback = await client.play(_episode.id, quality: quality);
+      // An explicit quality bypasses the preload, which uses the default.
+      final preloaded = quality.isEmpty ? widget.takePreload?.call(_episode.id) : null;
+      final request = preloaded ?? client.play(_episode.id, quality: quality);
+      final playback = await request.timeout(
+        _playTimeout,
+        onTimeout: () {
+          // The upstream request may still finish after we gave up and
+          // register a loopback route; release that route when it lands.
+          unawaited(
+            request.then<void>(
+              (resolved) => client.releaseStream(resolved.routeId).catchError((Object _) {}),
+              onError: (Object _, StackTrace _) {},
+            ),
+          );
+          throw TimeoutException('hongguo play', _playTimeout);
+        },
+      );
       if (!mounted || _stopped) {
         unawaited(client.releaseStream(playback.routeId).catchError((Object _) {}));
         return;
       }
+      widget.onOpened?.call();
       final session = _session ??= ref.read(playbackSessionFactoryProvider)();
       _states ??= session.states.listen((state) {
         widget.onAspect?.call((state.aspectRatio ?? 0) > 1);
         final paused = state.status == PlaybackStatus.paused;
-        if (mounted && paused != _paused) setState(() => _paused = paused);
+        final started =
+            state.status == PlaybackStatus.playing ||
+            state.status == PlaybackStatus.paused ||
+            state.status == PlaybackStatus.completed;
+        if (mounted && (paused != _paused || (started && !_started))) {
+          setState(() {
+            _paused = paused;
+            if (started) _started = true;
+          });
+        }
         if (state.status == PlaybackStatus.completed && widget.active && !_completedFired) {
           _completedFired = true;
           widget.onCompleted?.call();
@@ -512,8 +631,12 @@ class _EpisodeViewState extends ConsumerState<_EpisodeView> {
       if (!widget.clipMode) {
         unawaited(HongguoMarks.saveProgress(ref, widget.detail.series, _episode.index));
       }
+    } on TimeoutException {
+      if (mounted && !_stopped) {
+        setState(() => _error = i18n('hongguo_load_timeout'));
+      }
     } on Object catch (e) {
-      if (mounted) {
+      if (mounted && !_stopped) {
         setState(() => _error = e is HongguoGatewayException ? e.message : '$e');
       }
     } finally {
@@ -529,15 +652,57 @@ class _EpisodeViewState extends ConsumerState<_EpisodeView> {
     super.dispose();
   }
 
+  /// Cover artwork under the loading state: the drama's episode or series
+  /// cover, softly dimmed, with a spinner and a short label while the
+  /// active item is still resolving its playback.
+  Widget _buildPlaceholder() {
+    final cover = _episode.coverUrl.isNotEmpty ? _episode.coverUrl : widget.detail.series.coverUrl;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (cover.isNotEmpty) HongguoCover(url: cover),
+        const ColoredBox(color: OnVideoColors.dim),
+        if (widget.active && !_started && _error == null)
+          Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: CircularProgressIndicator(strokeWidth: 3, color: OnVideoColors.foreground),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  i18n('hongguo_loading'),
+                  style: const TextStyle(color: OnVideoColors.foreground),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Stack(
       fit: StackFit.expand,
       children: [
         if (_session case final session?)
-          LiveVideoView(session: session, fit: BoxFit.contain)
-        else
-          const Center(child: CircularProgressIndicator()),
+          LiveVideoView(session: session, fit: BoxFit.contain),
+        // Cover placeholder until playback starts, so switching clips never
+        // shows a black screen; it fades out over the first frame.
+        Positioned.fill(
+          child: IgnorePointer(
+            child: AnimatedOpacity(
+              opacity: _started ? 0 : 1,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+              child: _buildPlaceholder(),
+            ),
+          ),
+        ),
         Positioned.fill(
           child: GestureDetector(
             behavior: HitTestBehavior.translucent,

@@ -1178,6 +1178,8 @@
     "hongguo_followed": "已追剧",
     "hongguo_followed_empty": "还没有追的剧",
     "hongguo_hot_guesses": "热门搜索",
+    "hongguo_load_timeout": "加载超时，请检查网络或重试",
+    "hongguo_loading": "正在加载…",
     "hongguo_login": "登录红果账号",
     "hongguo_login_cancelled": "已取消扫码，点二维码刷新",
     "hongguo_login_done_hint": "已登录，收藏和观看历史会让片段流更对胃口",

@@ -1169,6 +1169,8 @@
     "hongguo_followed": "已追劇",
     "hongguo_followed_empty": "還沒有追的劇",
     "hongguo_hot_guesses": "熱門搜尋",
+    "hongguo_load_timeout": "載入逾時，請檢查網路或重試",
+    "hongguo_loading": "正在載入…",
     "hongguo_next_episode": "下一集",
     "hongguo_play_first": "播放第 1 集",
     "hongguo_prev_episode": "上一集",

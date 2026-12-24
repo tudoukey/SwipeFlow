@@ -1170,6 +1170,8 @@
     "hongguo_followed": "Following",
     "hongguo_followed_empty": "No followed dramas yet",
     "hongguo_hot_guesses": "Trending searches",
+    "hongguo_load_timeout": "로딩 시간이 초과되었습니다. 네트워크를 확인하고 다시 시도하세요",
+    "hongguo_loading": "로딩 중…",
     "hongguo_next_episode": "Next episode",
     "hongguo_play_first": "Play episode 1",
     "hongguo_prev_episode": "Previous episode",

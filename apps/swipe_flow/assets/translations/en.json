@@ -1179,6 +1179,8 @@
     "hongguo_followed": "Following",
     "hongguo_followed_empty": "No followed dramas yet",
     "hongguo_hot_guesses": "Trending searches",
+    "hongguo_load_timeout": "Loading timed out. Check your network and try again",
+    "hongguo_loading": "Loading…",
     "hongguo_login": "Sign in to Hongguo",
     "hongguo_login_cancelled": "Scan cancelled, tap the code to refresh",
     "hongguo_login_done_hint": "Signed in; favorites and watch history shape the clip feed",

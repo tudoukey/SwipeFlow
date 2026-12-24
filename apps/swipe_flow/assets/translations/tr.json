@@ -1170,6 +1170,8 @@
     "hongguo_followed": "Following",
     "hongguo_followed_empty": "No followed dramas yet",
     "hongguo_hot_guesses": "Trending searches",
+    "hongguo_load_timeout": "Yükleme zaman aşımına uğradı. Ağı kontrol edip yeniden deneyin",
+    "hongguo_loading": "Yükleniyor…",
     "hongguo_next_episode": "Next episode",
     "hongguo_play_first": "Play episode 1",
     "hongguo_prev_episode": "Previous episode",
