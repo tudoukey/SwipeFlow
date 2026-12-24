@@ -1,6 +1,44 @@
 [
   {
     "version": "6.2.1",
+    "build_number": 6041,
+    "title": "刷流 SwipeFlow v6.2.1（构建 6041 · 测试版）",
+    "date": "2026-12-25",
+    "github": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6041",
+    "author": {
+      "name": "tudoukey",
+      "avatar": "https://github.com/tudoukey.png"
+    },
+    "changelog": "# 刷流 SwipeFlow 6.2.1（构建 6041 · 测试版）\n\n- 对应 Android #135 构建，提交 29c646c。\n- feat(hongguo): preload next clip/episode, add cover loading placeholder, and bound play timeout (6.2.1+6041)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。\n",
+    "files": [
+      {
+        "name": "SwipeFlow-6.2.1-6041-android-arm64-v8a-release.apk",
+        "size": "127.78mb",
+        "downloads": 0,
+        "url": "https://github.com/tudoukey/SwipeFlow/releases/download/v6.2.1+6041/SwipeFlow-6.2.1-6041-android-arm64-v8a-release.apk",
+        "size_bytes": 133988740,
+        "sha256": "bbd2f96a653386fa07562d0c0178fa21ba50334a0cb9f14b238254b6b322cc33"
+      },
+      {
+        "name": "SwipeFlow-6.2.1-6041-android-armeabi-v7a-release.apk",
+        "size": "106.93mb",
+        "downloads": 0,
+        "url": "https://github.com/tudoukey/SwipeFlow/releases/download/v6.2.1+6041/SwipeFlow-6.2.1-6041-android-armeabi-v7a-release.apk",
+        "size_bytes": 112126126,
+        "sha256": "3deffe3fea2f4385bde472079f3840763d21de8dc295dcc1ed6190e7ad132f93"
+      },
+      {
+        "name": "SwipeFlow-6.2.1-6041-android-x86_64-release.apk",
+        "size": "138.98mb",
+        "downloads": 0,
+        "url": "https://github.com/tudoukey/SwipeFlow/releases/download/v6.2.1+6041/SwipeFlow-6.2.1-6041-android-x86_64-release.apk",
+        "size_bytes": 145731081,
+        "sha256": "86daa9680d8b276405a1e6c62c20c6c3742918fd687beaf200bdc8de9bac591d"
+      }
+    ]
+  },
+  {
+    "version": "6.2.1",
     "build_number": 6040,
     "title": "刷流 SwipeFlow v6.2.1（构建 6040 · 测试版）",
     "date": "2026-12-24",
