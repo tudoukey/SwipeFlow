@@ -110,7 +110,7 @@ public class Local {
 
     private JSONObject load() {
         File file = storeFile();
-        if (!file.isFile || file.length() == 0) return new JSONObject();
+        if (!file.isFile() || file.length() == 0) return new JSONObject();
         try (FileInputStream in = new FileInputStream(file)) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buffer = new byte[8192];
