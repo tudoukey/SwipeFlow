@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,7 +16,10 @@ import 'package:swipe_flow/features/version/download_directory_dialog.dart';
 import 'package:swipe_flow/i18n/i18n.dart';
 import 'package:swipe_flow/platform/plugins.dart' show pickDownloadDirectory;
 import 'package:swipe_flow/platform/system_access.dart';
+import 'package:swipe_flow/platform/system_permissions.dart';
 import 'package:swipe_flow/routes/app_navigator.dart';
+import 'package:swipe_flow/routes/route_path.dart';
+import 'package:swipe_flow/shared/permission_prompts.dart';
 import 'package:swipe_flow/shared/version/update_feed.dart';
 
 /// What the update download uses (replaced in tests): the downloader over
@@ -78,6 +82,13 @@ final Provider<UpdateDownloadTools> updateDownloadToolsProvider = Provider((ref)
 /// [update] must identify a strictly newer, matching package.
 /// Only explicit, confirmed release-history downloads set [historical], with
 /// [historicalRelease] retaining any release-level build constraints.
+///
+/// The download itself lives in a single process-wide [UpdateDownloadTask]
+/// ([_task]): closing the dialog with "后台下载" or opening it again for the
+/// same package reattaches to the running download (live progress) or to the
+/// finished file ("立即安装") instead of downloading it a second time. A file
+/// already present in the target folder that matches the release's exact
+/// size and SHA-256 is reused as complete as well.
 Future<void> showUpdateDownload(
   BuildContext context, {
   required ReleaseFile file,
@@ -95,24 +106,37 @@ Future<void> showUpdateDownload(
     AppNavigator.toast(i18n('version_download_not_update'));
     return Future.value();
   }
-  final active = _active;
+  final active = _dialogFuture;
   if (active != null) return active;
   final uris = [for (final source in sources) ?updateDownloadUri(source)];
   if (uris.isEmpty) {
     AppNavigator.toast(i18n('download_failed'));
     return Future.value();
   }
-  return _active = _download(
+  late final Future<void> future;
+  future = _download(
     context,
     file: file,
     sources: uris,
     version: update?.version ?? historicalRelease?.version ?? version,
     buildNumber: update?.buildNumber ?? historicalRelease?.buildNumber,
     releaseIdentityValid: historicalRelease?.matchesFileBuild(file) ?? true,
-  ).whenComplete(() => _active = null);
+  ).whenComplete(() {
+    if (identical(_dialogFuture, future)) _dialogFuture = null;
+  });
+  _dialogFuture = future;
+  return future;
 }
 
-Future<void>? _active;
+/// The dialog showing right now (closed does not stop the download).
+Future<void>? _dialogFuture;
+
+/// The current update download session, kept across dialog closes so the
+/// progress, the finished file and the install action survive "后台下载".
+UpdateDownloadTask? _task;
+
+/// The task whose dialog is on screen.
+UpdateDownloadTask? _dialogTask;
 
 Future<void> _download(
   BuildContext context, {
@@ -122,24 +146,46 @@ Future<void> _download(
   int? buildNumber,
   bool releaseIdentityValid = true,
 }) async {
+  final tools = ProviderScope.containerOf(context, listen: false).read(updateDownloadToolsProvider);
+  final name = safeDownloadFileName(file.url, suggested: file.name);
   // Browser fallback is explicit and requires neither install permission nor a folder.
   if (!file.hasIntegrity || !releaseIdentityValid || updateDownloadUri(file.url)?.scheme != 'https') {
     if (!context.mounted) return;
-    await showAppDialog<void>(
-      context: context,
-      dismissible: false,
-      builder: (_) => UpdateDownloadDialog(
-        file: file,
-        sources: sources,
-        version: version,
-        buildNumber: buildNumber,
-        releaseIdentityValid: releaseIdentityValid,
-      ),
+    final message = i18n(
+      file.hasInvalidIntegrity || !releaseIdentityValid || updateDownloadUri(file.url)?.scheme != 'https'
+          ? 'update_download_metadata_invalid'
+          : 'update_download_metadata_missing',
     );
+    final errorTask = UpdateDownloadTask(
+      tools: tools,
+      file: file,
+      sources: const [],
+      name: name,
+      target: File(name),
+      version: version,
+      buildNumber: buildNumber,
+      releaseIdentityValid: releaseIdentityValid,
+      initialError: message,
+    );
+    await _openTaskDialog(context, errorTask);
     return;
   }
-  final tools = ProviderScope.containerOf(context, listen: false).read(updateDownloadToolsProvider);
-  final name = safeDownloadFileName(file.url, suggested: file.name);
+
+  // 1. The same package is already downloading or finished in this process:
+  // reattach instead of starting a second download over the same .part file.
+  var session = _task;
+  if (session != null && session.matches(file)) {
+    final sameFolder = await _sameFolder(tools, session);
+    if (session.phase == UpdateDownloadPhase.done) {
+      if (!sameFolder || !await session.downloadedFileExists()) session = null;
+    }
+    if (session != null) {
+      if (!context.mounted) return;
+      await _openTaskDialog(context, session);
+      return;
+    }
+  }
+
   if (Platform.isAndroid && name.toLowerCase().endsWith('.apk')) {
     try {
       if (!await SystemAccess.canInstallPackages()) {
@@ -153,17 +199,94 @@ Future<void> _download(
     }
   }
   if (!context.mounted || !await ensureDownloadDirectory(context, tools) || !context.mounted) return;
-  await showAppDialog<void>(
-    context: context,
-    dismissible: false,
-    builder: (_) => UpdateDownloadDialog(
+
+  final Directory folder;
+  try {
+    folder = await tools.folder();
+  } on Object {
+    AppNavigator.toast(i18n('download_directory_permission_hint'));
+    return;
+  }
+  final target = File(p.join(folder.path, name));
+  // 2. A finished file from an earlier run (app restarted): reuse it only
+  // when its exact size and SHA-256 match the release.
+  if (await _verifiedExistingFile(target, file)) {
+    final reused = UpdateDownloadTask(
+      tools: tools,
       file: file,
       sources: sources,
+      name: name,
+      target: target,
       version: version,
       buildNumber: buildNumber,
       releaseIdentityValid: releaseIdentityValid,
-    ),
+      alreadyDownloaded: true,
+    );
+    _replaceTask(reused);
+    if (!context.mounted) return;
+    await _openTaskDialog(context, reused);
+    return;
+  }
+
+  final task = UpdateDownloadTask(
+    tools: tools,
+    file: file,
+    sources: sources,
+    name: name,
+    target: target,
+    version: version,
+    buildNumber: buildNumber,
+    releaseIdentityValid: releaseIdentityValid,
   );
+  _replaceTask(task);
+  if (!context.mounted) return;
+  await _openTaskDialog(context, task);
+}
+
+/// Whether [tools]'s current folder is the one [task] writes to.
+Future<bool> _sameFolder(UpdateDownloadTools tools, UpdateDownloadTask task) async {
+  try {
+    final folder = await tools.folder();
+    return p.equals(p.normalize(folder.absolute.path), p.normalize(task.target.parent.absolute.path));
+  } on Object {
+    return false;
+  }
+}
+
+/// Whether [target] already holds exactly [file]'s bytes (size + SHA-256).
+Future<bool> _verifiedExistingFile(File target, ReleaseFile file) async {
+  final size = file.sizeBytes;
+  final sha = file.sha256?.toLowerCase();
+  if (size == null || sha == null) return false;
+  try {
+    if (!await target.exists()) return false;
+    if (await target.length() != size) return false;
+    final digest = await crypto.sha256.bind(target.openRead()).first;
+    return digest.toString() == sha;
+  } on Object {
+    return false;
+  }
+}
+
+void _replaceTask(UpdateDownloadTask task) {
+  final old = _task;
+  if (old != null && !identical(old, task)) old.retire();
+  _task = task;
+}
+
+Future<void> _openTaskDialog(BuildContext context, UpdateDownloadTask task) async {
+  if (!context.mounted) return;
+  if (_dialogTask != null) return;
+  _dialogTask = task;
+  try {
+    await showAppDialog<void>(
+      context: context,
+      dismissible: false,
+      builder: (_) => UpdateDownloadDialog(task: task),
+    );
+  } finally {
+    if (identical(_dialogTask, task)) _dialogTask = null;
+  }
 }
 
 /// Makes sure the download has a folder (3.x `_ensureDownloadDirectorySelected`):
@@ -231,22 +354,170 @@ enum UpdateDownloadPhase {
 /// buttons in a column (3.x did that below 420 wide too, U.3d c10).
 const double updateDownloadStackedScale = 1.5;
 
-/// The download dialog of [showUpdateDownload] (3.x `DownloadApkDialog`,
-/// docs/A-界面设计/A06-首页和全局/A06.3-全局弹窗): a round icon, a title that follows the state
-/// ("正在下载 v…", "v… 已下载", "下载没有完成"), a status line, the progress
-/// box with the percentage, and the buttons of the state; the same layout
-/// at every width (c10). Back and Esc are the dialog's own cancel or close
-/// (c7).
-class UpdateDownloadDialog extends ConsumerStatefulWidget {
-  /// Creates the dialog.
-  const new({
+const MethodChannel _downloadChannel = MethodChannel('swipe_flow/update_download');
+
+/// Android's update notifications and foreground service: progress with
+/// percentage and transferred size, completion, stop, clear. Best effort:
+/// failures never break the download, which stays resumable either way.
+Future<void> _notifyDownload(
+  String method, {
+  String? title,
+  int? percent,
+  String? detail,
+  String? path,
+  String? version,
+}) async {
+  if (kIsWeb || !Platform.isAndroid) return;
+  try {
+    await _downloadChannel.invokeMethod<void>(method, {
+      'title': ?title,
+      'percent': ?percent,
+      'detail': ?detail,
+      'path': ?path,
+      'version': ?version,
+    });
+  } on Object {
+    // No service (tests, restrictions): the download itself continues.
+  }
+}
+
+/// Listens for taps on the update notifications (`tapped` from
+/// `UpdateDownloadPlugin`) and opens what they point at: the live dialog for
+/// a progress notification, the finished dialog/installer for a completion.
+Future<void> startUpdateDownloadTapListener() async {
+  if (kIsWeb || !Platform.isAndroid || _tapsListening) return;
+  _tapsListening = true;
+  _downloadChannel.setMethodCallHandler((call) async {
+    if (call.method == 'tapped') {
+      final raw = call.arguments;
+      final args = <String, Object?>{
+        if (raw is Map)
+          for (final entry in raw.entries)
+            if (entry.key is String) '${entry.key}': entry.value,
+      };
+      unawaited(_handleUpdateDownloadTap(args));
+    }
+    return null;
+  });
+  try {
+    final pending = await _downloadChannel.invokeListMethod<Object?>('listenTaps') ?? const [];
+    for (final raw in pending) {
+      if (raw is Map) {
+        final args = <String, Object?>{
+          for (final entry in raw.entries)
+            if (entry.key is String) '${entry.key}': entry.value,
+        };
+        unawaited(_handleUpdateDownloadTap(args));
+      }
+    }
+  } on PlatformException {
+    // An older native side without tap forwarding.
+  } on MissingPluginException {
+    // A build without the native side.
+  }
+}
+
+bool _tapsListening = false;
+
+Future<void> _handleUpdateDownloadTap(Map<String, Object?> args) async {
+  final kind = args['kind'] as String?;
+  final path = args['path'] as String?;
+  final context = await _navigatorReady();
+  if (context == null || !context.mounted) return;
+  final task = _task;
+  if (task != null) {
+    if (task.phase == UpdateDownloadPhase.done || kind != 'complete') {
+      await _openTaskDialog(context, task);
+      return;
+    }
+  }
+  // No session (the process was restarted after the download finished):
+  // the completion notification carries the file, so open its installer.
+  if (kind == 'complete' && path != null && path.isNotEmpty) {
+    final file = File(path);
+    var exists = false;
+    try {
+      exists = await file.exists();
+    } on Object {
+      exists = false;
+    }
+    if (exists) {
+      if (Platform.isAndroid && path.toLowerCase().endsWith('.apk')) {
+        var allowed = false;
+        try {
+          allowed = await SystemAccess.canInstallPackages();
+        } on Object {
+          allowed = false;
+        }
+        if (!allowed) {
+          AppNavigator.toast(i18n('grant_install_permission'));
+          await SystemAccess.openInstallSettings();
+          return;
+        }
+      }
+      var opened = false;
+      try {
+        opened = await AppNavigator.openFile(path);
+      } on Object {
+        opened = false;
+      }
+      if (!opened) AppNavigator.toast(i18n('download_open_failed'));
+      return;
+    }
+  }
+  // Nothing to reopen: go to the update page.
+  try {
+    unawaited(AppNavigator.toNamed<void>(RoutePath.kVersionPage));
+  } on Object {
+    // No router yet (unlikely after _navigatorReady).
+  }
+}
+
+Future<BuildContext?> _navigatorReady({Duration timeout = const Duration(seconds: 10)}) async {
+  final deadline = DateTime.now().add(timeout);
+  while (true) {
+    final context = AppNavigator.navigatorContext;
+    if (context != null && context.mounted) return context;
+    if (DateTime.now().isAfter(deadline)) return null;
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+}
+
+/// One update download, shared by the dialog, the notification tap and
+/// re-entry: progress, finished file, failures and retries live here rather
+/// than in a dialog that may be closed for "后台下载".
+final class UpdateDownloadTask extends ChangeNotifier {
+  /// Creates the task; [alreadyDownloaded] starts directly in the done state
+  /// (a verified file on disk), [initialError] in the failed state with no
+  /// transfer (invalid release metadata).
+  UpdateDownloadTask({
+    required this.tools,
     required this.file,
     required this.sources,
+    required this.name,
+    required this.target,
     this.version,
     this.buildNumber,
     this.releaseIdentityValid = true,
-    super.key,
-  });
+    bool alreadyDownloaded = false,
+    String? initialError,
+  }) {
+    if (alreadyDownloaded) {
+      phase = UpdateDownloadPhase.done;
+      downloaded = target;
+      received = file.sizeBytes ?? 0;
+      total = file.sizeBytes;
+      _started = true;
+    } else if (initialError != null) {
+      phase = UpdateDownloadPhase.failed;
+      message = initialError;
+      messageIsError = true;
+      _started = true;
+    }
+  }
+
+  /// The tools (downloader, folder, settings).
+  final UpdateDownloadTools tools;
 
   /// The package.
   final ReleaseFile file;
@@ -254,7 +525,13 @@ class UpdateDownloadDialog extends ConsumerStatefulWidget {
   /// Where it can be downloaded, in order.
   final List<Uri> sources;
 
-  /// The version, for the title; the file name without it.
+  /// The safe file name.
+  final String name;
+
+  /// The destination file.
+  final File target;
+
+  /// The version, for the title.
   final String? version;
 
   /// The coherent update or release build, when provided.
@@ -263,185 +540,202 @@ class UpdateDownloadDialog extends ConsumerStatefulWidget {
   /// Explicit malformed or conflicting release metadata blocks in-app transfer.
   final bool releaseIdentityValid;
 
-  @override
-  ConsumerState<UpdateDownloadDialog> createState() => _UpdateDownloadDialogState();
-}
+  /// Where the task is.
+  UpdateDownloadPhase phase = UpdateDownloadPhase.downloading;
 
-typedef _Progress = ({int received, int? total});
-
-const MethodChannel _downloadChannel = MethodChannel('swipe_flow/update_download');
-
-/// Android foreground service for the update download: keeps the process
-/// (and the connection) alive in the background and shows progress in the
-/// notification shade. Best effort: failures never break the download,
-/// which stays resumable from its .part file either way.
-Future<void> _downloadKeepAlive(String method, {String? title, int? percent}) async {
-  if (!Platform.isAndroid) return;
-  try {
-    await _downloadChannel.invokeMethod<void>(method, {'title': ?title, 'percent': ?percent});
-  } on Object {
-    // No service (tests, restrictions): the download itself continues.
-  }
-}
-
-
-class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> with WidgetsBindingObserver {
-  UpdateDownloadPhase _phase = UpdateDownloadPhase.downloading;
   CancelToken _cancel = CancelToken();
-  final ValueNotifier<_Progress> _progress = ValueNotifier((received: 0, total: null));
-  File? _file;
-  String? _message;
-  bool _messageIsError = false;
-  bool _opening = false;
-  bool _openFailed = false;
+
+  /// Bytes received so far and the whole size when known.
+  int received = 0;
+  int? total;
+
+  /// The finished, verified file.
+  File? downloaded;
+
+  /// The status line's message (preparing / retry / error).
+  String? message;
+
+  /// Whether [message] is an error (red).
+  bool messageIsError = false;
+
+  /// Whether the installer is being opened.
+  bool opening = false;
+
+  /// Whether opening the finished file failed.
+  bool openFailed = false;
+
   int _autoRetries = 0;
   int _notifiedPercent = -1;
+  int _notifiedBytes = 0;
   Timer? _retryTimer;
+  bool _started = false;
+  bool _attached = false;
 
-  /// Automatic retries after a network failure (the .part file resumes,
-  /// so a retry never restarts from zero).
+  /// Automatic retries after a network failure (the .part file resumes, so a
+  /// retry never restarts from zero).
   static const int _maxAutoRetries = 5;
 
-  late final String _name = safeDownloadFileName(widget.file.url, suggested: widget.file.name);
+  /// Whether the same release file (identity) is being handled.
+  bool matches(ReleaseFile other) =>
+      file.url == other.url &&
+      file.sha256 == other.sha256 &&
+      file.sizeBytes == other.sizeBytes &&
+      name == safeDownloadFileName(other.url, suggested: other.name);
 
-  /// Captured while mounted: a background retry after the dialog closes
-  /// must not touch `ref` of a disposed state.
-  late final UpdateDownloadTools _tools = ref.read(updateDownloadToolsProvider);
+  /// Whether the package can be verified and installed in the app.
+  bool get canVerify =>
+      file.hasIntegrity && releaseIdentityValid && updateDownloadUri(file.url)?.scheme == 'https';
 
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    unawaited(_start());
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    // A running download keeps going in the background under the
-    // foreground service (progress in the notification shade); only an
-    // explicit pause cancels it. The retry timer likewise stays armed.
-    if (_phase != UpdateDownloadPhase.downloading) {
-      _retryTimer?.cancel();
-      unawaited(_downloadKeepAlive('stop'));
-    }
-    _progress.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Back in the foreground after a failure: resume automatically
-    // instead of waiting for a manual retry tap.
-    if (state == AppLifecycleState.resumed && _phase == UpdateDownloadPhase.failed && _canVerify) {
-      _autoRetries = 0;
-      unawaited(_start());
-    }
-  }
-
-  bool get _canVerify =>
-      widget.file.hasIntegrity && widget.releaseIdentityValid && updateDownloadUri(widget.file.url)?.scheme == 'https';
+  /// Whether background download notifications are wanted.
+  bool get notificationsOn => tools.settings?.get(Settings.updateDownloadNotification) ?? true;
 
   int? get _buildNumber {
-    if (widget.buildNumber case final build?) return build;
-    final version = widget.version?.trim().replaceFirst(RegExp('^[vV]'), '');
+    if (buildNumber case final build?) return build;
+    final version = this.version?.trim().replaceFirst(RegExp('^[vV]'), '');
     if (version == null) return null;
-    final match = RegExp('^SwipeFlow-${RegExp.escape(version)}-(\\d+)-').firstMatch(widget.file.name);
+    final match = RegExp('^SwipeFlow-${RegExp.escape(version)}-(\\d+)-').firstMatch(file.name);
     return match == null ? null : int.tryParse(match.group(1)!);
   }
 
-  Future<void> _start() async {
-    if (!_canVerify) {
+  /// Whether the finished file still exists (for reusing a done session).
+  Future<bool> downloadedFileExists() async {
+    final file = downloaded;
+    if (file == null) return false;
+    try {
+      return await file.exists();
+    } on Object {
+      return false;
+    }
+  }
+
+  /// A dialog starts showing this task.
+  void attach() {
+    _attached = true;
+    if (notificationsOn && phase != UpdateDownloadPhase.downloading) unawaited(_notify('clear'));
+  }
+
+  /// The dialog closed (downloaded to the background or closed).
+  void detach() {
+    _attached = false;
+  }
+
+  /// Starts the transfer once; a done/error task is not started.
+  void start() {
+    if (_started) return;
+    _started = true;
+    unawaited(_run());
+  }
+
+  /// Retries a failed transfer (manual "重试" or automatic foreground resume).
+  Future<void> retry() async {
+    if (phase == UpdateDownloadPhase.downloading && !_cancel.isCancelled) return;
+    _autoRetries = 0;
+    await _run();
+  }
+
+  /// Back in the foreground after a failure: resume automatically.
+  void autoResumeOnForeground() {
+    if (phase != UpdateDownloadPhase.failed || !canVerify) return;
+    _autoRetries = 0;
+    unawaited(_run());
+  }
+
+  /// Stops this task because a different package replaced it.
+  void retire() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    if (!_cancel.isCancelled) _cancel.cancel();
+    if (notificationsOn) {
+      unawaited(_notify('stop'));
+      unawaited(_notify('clear'));
+    }
+  }
+
+  Future<void> _run() async {
+    if (!canVerify) {
       _fail(
         i18n(
-          widget.file.hasInvalidIntegrity ||
-                  !widget.releaseIdentityValid ||
-                  updateDownloadUri(widget.file.url)?.scheme != 'https'
+          file.hasInvalidIntegrity ||
+                  !releaseIdentityValid ||
+                  updateDownloadUri(file.url)?.scheme != 'https'
               ? 'update_download_metadata_invalid'
               : 'update_download_metadata_missing',
         ),
       );
       return;
     }
-    final tools = _tools;
-    if (!mounted) {
-      // Background retry after the dialog closed: keep state without UI.
-      _phase = UpdateDownloadPhase.downloading;
-      _cancel = CancelToken();
-      _message = null;
-      _messageIsError = false;
-      _file = null;
-    } else {
-      setState(() {
-        _phase = UpdateDownloadPhase.downloading;
-        _cancel = CancelToken();
-        _message = null;
-        _messageIsError = false;
-        _file = null;
-      });
-    }
+    phase = UpdateDownloadPhase.downloading;
+    _cancel = CancelToken();
+    message = null;
+    messageIsError = false;
+    downloaded = null;
+    opening = false;
+    openFailed = false;
+    received = 0;
+    total = null;
+    notifyListeners();
     final cancel = _cancel;
     _notifiedPercent = -1;
-    unawaited(_downloadKeepAlive('start', title: _title(), percent: -1));
+    _notifiedBytes = 0;
+    if (notificationsOn) unawaited(_notify('start', title: _downloadingTitle, percent: -1));
     try {
-      final folder = await tools.folder();
-      if (!await canWriteDirectory(folder)) {
+      if (!await canWriteDirectory(target.parent)) {
         _fail(i18n('download_directory_permission_hint'));
         return;
       }
-      final canonical = updateDownloadUri(widget.file.url);
+      final canonical = updateDownloadUri(file.url);
       if (canonical == null || canonical.scheme != 'https') {
         _fail(i18n('update_download_metadata_invalid'));
         return;
       }
-      final sources = widget.sources;
+      final sources = this.sources;
       Uri? fastest;
       if (tools.pickFastest && sources.length > 1) {
         final http = tools.downloader.http;
         fastest = await fastestUrl(http, 'update', sources, timeout: const Duration(seconds: 10));
       }
       if (cancel.isCancelled) return;
-      final target = File(p.join(folder.path, _name));
       final done = await tools.downloader.download(
         boundedDownloadSources(sources, canonical: canonical, fastest: fastest),
         target,
         integrity: DownloadIntegrity(
           canonicalUrl: canonical,
-          sizeBytes: widget.file.sizeBytes!,
-          sha256: widget.file.sha256!,
-          version: widget.version?.trim().replaceFirst(RegExp('^[vV]'), ''),
+          sizeBytes: file.sizeBytes!,
+          sha256: file.sha256!,
+          version: version?.trim().replaceFirst(RegExp('^[vV]'), ''),
           buildNumber: _buildNumber,
         ),
         cancel: cancel,
-        onProgress: (received, total) {
-          if (mounted) _progress.value = (received: received, total: total);
-          if (total != null && total > 0) {
-            final percent = (received * 100 ~/ total).clamp(0, 100);
-            if (percent != _notifiedPercent) {
-              _notifiedPercent = percent;
-              unawaited(_downloadKeepAlive('progress', title: _title(), percent: percent));
-            }
-          }
-        },
+        onProgress: _onProgress,
       );
       if (cancel.isCancelled) return;
-      unawaited(_downloadKeepAlive('stop'));
-      if (!mounted) {
-        _phase = UpdateDownloadPhase.done;
-        _file = done;
+      phase = UpdateDownloadPhase.done;
+      downloaded = done;
+      received = file.sizeBytes ?? received;
+      total = file.sizeBytes ?? total;
+      message = null;
+      openFailed = false;
+      notifyListeners();
+      if (notificationsOn) {
+        if (_attached) {
+          await _notify('stop');
+        } else {
+          await _notify(
+            'complete',
+            title: i18n('update_download_notify_complete_title'),
+            detail: completeDetail,
+            path: done.path,
+            version: version,
+          );
+          AppNavigator.toast(i18n('download_complete'));
+        }
+      } else if (!_attached) {
         AppNavigator.toast(i18n('download_complete'));
-        return;
       }
-      setState(() {
-        _phase = UpdateDownloadPhase.done;
-        _file = done;
-        _message = null;
-        _openFailed = false;
-      });
     } on DownloadException catch (error) {
       if (error.reason == DownloadFailure.cancelled) return;
       if (error.reason == DownloadFailure.network && _scheduleAutoRetry()) return;
-      unawaited(_downloadKeepAlive('stop'));
+      if (notificationsOn) unawaited(_notify('stop'));
       _fail(switch (error.reason) {
         DownloadFailure.disk => i18n('download_directory_permission_hint'),
         DownloadFailure.integrity => i18n('update_download_integrity_failed'),
@@ -449,100 +743,142 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> wit
       });
     } on Object {
       if (_scheduleAutoRetry()) return;
-      unawaited(_downloadKeepAlive('stop'));
+      if (notificationsOn) unawaited(_notify('stop'));
       _fail(i18n('update_download_failed_resume'));
     }
   }
 
-  /// Retries a network failure with backoff, resuming from the .part
-  /// file; the foreground service stays up between attempts. False when
-  /// the automatic retries are used up (manual retry remains).
+  void _onProgress(int received, int? total) {
+    this.received = received;
+    this.total = total;
+    notifyListeners();
+    if (!notificationsOn) return;
+    if (total != null && total > 0) {
+      final percent = (received * 100 ~/ total).clamp(0, 100);
+      if (percent != _notifiedPercent) {
+        _notifiedPercent = percent;
+        unawaited(
+          _notify(
+            'progress',
+            title: _downloadingTitle,
+            percent: percent,
+            detail: _progressDetail(received, total, percent),
+          ),
+        );
+      }
+    } else if (received - _notifiedBytes >= 256 * 1024) {
+      _notifiedBytes = received;
+      unawaited(
+        _notify('progress', title: _downloadingTitle, percent: -1, detail: _progressDetail(received, null, null)),
+      );
+    }
+  }
+
+  /// `42% · 64.5 MB / 154.2 MB`, or just the received size when the total is unknown.
+  String _progressDetail(int received, int? total, int? percent) {
+    if (total != null && total > 0) {
+      final pct = percent ?? (received * 100 ~/ total).clamp(0, 100);
+      return '$pct% · ${_mb(received)} MB / ${_mb(total)} MB';
+    }
+    if (received > 0) return '${_mb(received)} MB';
+    return '';
+  }
+
+  /// Retries a network failure with backoff, resuming from the .part file;
+  /// the foreground service stays up between attempts. False when the
+  /// automatic retries are used up (manual retry remains).
   bool _scheduleAutoRetry() {
     if (_cancel.isCancelled || _autoRetries >= _maxAutoRetries) return false;
     _autoRetries++;
     final delay = Duration(seconds: 2 << (_autoRetries - 1).clamp(0, 4));
-    _phase = UpdateDownloadPhase.downloading;
-    _message = i18n('update_download_failed_resume');
-    _messageIsError = false;
-    if (mounted) setState(() {});
+    phase = UpdateDownloadPhase.downloading;
+    message = i18n('update_download_failed_resume');
+    messageIsError = false;
+    notifyListeners();
     _retryTimer?.cancel();
     _retryTimer = Timer(delay, () {
-      if (!_cancel.isCancelled) unawaited(_start());
+      if (!_cancel.isCancelled) unawaited(_run());
     });
     return true;
   }
 
   void _fail(String message) {
-    if (!mounted) {
-      _phase = UpdateDownloadPhase.failed;
-      _message = message;
-      _messageIsError = true;
-      return;
-    }
-    setState(() {
-      _phase = UpdateDownloadPhase.failed;
-      _message = message;
-      _messageIsError = true;
-    });
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    phase = UpdateDownloadPhase.failed;
+    this.message = message;
+    messageIsError = true;
+    opening = false;
+    notifyListeners();
+  }
+
+  /// Sets the status line without changing the phase.
+  void setMessage(String? message, {bool isError = false}) {
+    this.message = message;
+    messageIsError = isError;
+    notifyListeners();
+  }
+
+  /// Stops the download (what arrived stays for a later resume) and forgets
+  /// the session so the next open resumes from the .part file.
+  void cancelDownload() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    if (notificationsOn) unawaited(_notify('stop'));
+    _cancel.cancel();
+    if (identical(_task, this)) _task = null;
   }
 
   /// Android: the system installer (asks for "install unknown apps" first);
   /// Windows: runs the installer; a ZIP or a Linux tarball opens its folder.
-  Future<void> _install() async {
-    final file = _file;
-    if (file == null || _opening || !_canVerify || _cancel.isCancelled) return;
+  /// True when the installer opened (the dialog closes); false otherwise
+  /// (the state line shows why).
+  Future<bool> install() async {
+    final file = downloaded;
+    if (file == null || opening || !canVerify || _cancel.isCancelled) return false;
     if (Platform.isAndroid && file.path.toLowerCase().endsWith('.apk')) {
-      final allowed = await SystemAccess.canInstallPackages();
-      if (!mounted) return;
+      var allowed = false;
+      try {
+        allowed = await SystemAccess.canInstallPackages();
+      } on Object {
+        allowed = false;
+      }
       if (!allowed) {
         AppNavigator.toast(i18n('grant_install_permission'));
         await SystemAccess.openInstallSettings();
-        return;
+        return false;
       }
     }
     final lower = file.path.toLowerCase();
     if (lower.endsWith('.zip') || lower.endsWith('.tar.gz')) {
-      await _openFolder();
-      return;
+      await openFolder();
+      return false;
     }
-    setState(() {
-      _opening = true;
-      _message = i18n('download_complete_opening');
-      _messageIsError = false;
-    });
+    opening = true;
+    message = i18n('download_complete_opening');
+    messageIsError = false;
+    notifyListeners();
     var opened = false;
     try {
       opened = await AppNavigator.openFile(file.path);
     } on Object {
       opened = false;
     }
-    if (!mounted) return;
     if (opened) {
-      Navigator.of(context).pop();
-      return;
+      opening = false;
+      notifyListeners();
+      return true;
     }
-    setState(() {
-      _opening = false;
-      _openFailed = true;
-      _message = i18n('download_open_failed');
-      _messageIsError = true;
-    });
+    opening = false;
+    openFailed = true;
+    message = i18n('download_open_failed');
+    messageIsError = true;
+    notifyListeners();
+    return false;
   }
 
-  /// macOS (A18.2 c10): the downloaded DMG or ZIP selected in a Finder
-  /// window, where it is opened and the app dragged into "应用程序".
-  Future<void> _revealInFinder() async {
-    final file = _file;
-    if (file == null) return;
-    if (await revealInFinder(file.path) || !mounted) return;
-    setState(() {
-      _message = i18n('download_open_folder_failed', args: {'path': file.parent.path});
-      _messageIsError = false;
-    });
-  }
-
-  Future<void> _openFolder() async {
-    final file = _file;
+  Future<void> openFolder() async {
+    final file = downloaded;
     if (file == null) return;
     var opened = false;
     try {
@@ -555,16 +891,148 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> wit
     } on Object {
       opened = false;
     }
-    if (!opened && mounted) {
-      setState(() {
-        _message = i18n('download_open_folder_failed', args: {'path': file.parent.path});
-        _messageIsError = false;
-      });
+    if (!opened) {
+      message = i18n('download_open_folder_failed', args: {'path': file.parent.path});
+      messageIsError = false;
+      notifyListeners();
     }
   }
 
+  Future<void> _notify(
+    String method, {
+    String? title,
+    int? percent,
+    String? detail,
+    String? path,
+    String? version,
+  }) => _notifyDownload(method, title: title, percent: percent, detail: detail, path: path, version: version);
+
+  String get _downloadingTitle => version == null
+      ? i18n('downloading_app', args: {'app': name})
+      : i18n('update_downloading_title', args: {'version': version});
+
+  /// The dialog title for the current phase.
+  String get titleText {
+    final version = this.version;
+    return switch (phase) {
+      UpdateDownloadPhase.failed => i18n('update_download_incomplete'),
+      UpdateDownloadPhase.done => version == null ? name : i18n('update_downloaded_title', args: {'version': version}),
+      UpdateDownloadPhase.downloading => _downloadingTitle,
+    };
+  }
+
+  /// The completed notification's body: the version and exact size.
+  String get completeDetail {
+    final bytes = file.sizeBytes ?? received;
+    final size = bytes > 0 ? ' · ${_mb(bytes)} MB' : '';
+    final version = this.version;
+    if (version != null && version.trim().isNotEmpty) {
+      return '${i18n('update_downloaded_title', args: {'version': version.trim()})}$size';
+    }
+    return '${i18n('download_complete')}$size';
+  }
+
+  static String _mb(int bytes) => (bytes / 1024 / 1024).toStringAsFixed(1);
+
+  /// The dialog's status line.
+  String get statusText {
+    if (message case final message?) return message;
+    if (phase == UpdateDownloadPhase.done) return i18n('download_complete');
+    final total = this.total;
+    if (total != null && total > 0) return '${_mb(received)} MB / ${_mb(total)} MB';
+    if (received > 0) return i18n('downloaded_mb', args: {'mb': _mb(received)});
+    return i18n('download_preparing');
+  }
+}
+
+/// The download dialog of [showUpdateDownload] (3.x `DownloadApkDialog`,
+/// docs/A-界面设计/A06-首页和全局/A06.3-全局弹窗): a round icon, a title that follows the state
+/// ("正在下载 v…", "v… 已下载", "下载没有完成"), a status line, the progress
+/// box with the percentage, and the buttons of the state; the same layout
+/// at every width (c10). Back and Esc are the dialog's own cancel or close
+/// (c7).
+class UpdateDownloadDialog extends ConsumerStatefulWidget {
+  /// Creates the dialog for [task].
+  const new({required this.task, super.key});
+
+  /// The shared download session shown.
+  final UpdateDownloadTask task;
+
+  @override
+  ConsumerState<UpdateDownloadDialog> createState() => _UpdateDownloadDialogState();
+}
+
+class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> with WidgetsBindingObserver {
+  UpdateDownloadTask get task => widget.task;
+  bool _askingNotifications = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    task.attach();
+    task.start();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    task.detach();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Back in the foreground after a failure: resume automatically
+    // instead of waiting for a manual retry tap.
+    if (state == AppLifecycleState.resumed && task.phase == UpdateDownloadPhase.failed && task.canVerify) {
+      task.autoResumeOnForeground();
+    }
+  }
+
+  /// Android: before moving a download to the background, gently ask once
+  /// for the notification permission when it can still be asked. Refusing
+  /// never blocks the download; Android simply drops its notifications.
+  Future<void> _askNotificationsOnce() async {
+    if (_askingNotifications || !Platform.isAndroid) return;
+    _askingNotifications = true;
+    try {
+      const permissions = SystemPermissions();
+      final state = await permissions.notifications();
+      if (state != NotificationPermission.askable) return;
+      final host = AppNavigator.navigatorContext;
+      if (host == null || !host.mounted) return;
+      final go = await showPermissionDialog(
+        host,
+        title: i18n('permission_notification_title'),
+        message: i18n('permission_update_download_content'),
+        confirm: i18n('permission_go_enable'),
+      );
+      if (go) await permissions.requestNotifications();
+    } on Object {
+      // Never hold the download up for a permission question.
+    } finally {
+      _askingNotifications = false;
+    }
+  }
+
+  /// Android: the system installer (asks for "install unknown apps" first).
+  Future<void> _install() async {
+    final opened = await task.install();
+    if (opened && mounted) Navigator.of(context).pop();
+  }
+
+  /// macOS (A18.2 c10): the downloaded DMG or ZIP selected in a Finder
+  /// window, where it is opened and the app dragged into "应用程序".
+  Future<void> _revealInFinder() async {
+    final file = task.downloaded;
+    if (file == null) return;
+    if (await revealInFinder(file.path) || !mounted) return;
+    task.setMessage(i18n('download_open_folder_failed', args: {'path': file.parent.path}));
+  }
+
   Future<void> _openInBrowser() async {
-    final origin = updateDownloadUri(widget.file.url);
+    final origin = updateDownloadUri(task.file.url);
     if (origin == null) return;
     final opened = await AppNavigator.openExternal(origin);
     if (!opened) AppNavigator.toast(i18n('external_browser_not_opened'));
@@ -572,15 +1040,15 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> wit
 
   /// Stops the download (what arrived stays for a later resume) and closes.
   void _cancelDownload() {
-    _retryTimer?.cancel();
-    unawaited(_downloadKeepAlive('stop'));
-    _cancel.cancel();
+    task.cancelDownload();
     Navigator.of(context).pop();
     AppNavigator.toast(i18n('update_download_paused'));
   }
 
   /// Closes the dialog and keeps the download running in the background.
-  void _moveToBackground() {
+  Future<void> _moveToBackground() async {
+    if (task.notificationsOn) await _askNotificationsOnce();
+    if (!mounted) return;
     Navigator.of(context).pop();
     AppNavigator.toast(i18n('update_download_background'));
   }
@@ -590,12 +1058,12 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> wit
   /// Enter: the state's main button (install, reopen, retry); nothing while
   /// downloading or opening.
   void _mainAction() {
-    if (_opening) return;
-    switch (_phase) {
+    if (task.opening) return;
+    switch (task.phase) {
       case UpdateDownloadPhase.done:
         unawaited(defaultTargetPlatform == TargetPlatform.macOS ? _revealInFinder() : _install());
       case UpdateDownloadPhase.failed:
-        if (_canVerify) unawaited(_start());
+        if (task.canVerify) unawaited(task.retry());
       case UpdateDownloadPhase.downloading:
         break;
     }
@@ -603,47 +1071,35 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> wit
 
   /// Back and Esc: the dialog's own cancel or close.
   void _onBack() {
-    if (_opening) return;
-    if (_phase == UpdateDownloadPhase.downloading) {
+    if (task.opening) return;
+    if (task.phase == UpdateDownloadPhase.downloading) {
       // Close the dialog, keep downloading in the background.
-      _moveToBackground();
+      unawaited(_moveToBackground());
     } else {
       _close();
     }
   }
 
-  String _title() {
-    final version = widget.version;
-    return switch (_phase) {
-      UpdateDownloadPhase.failed => i18n('update_download_incomplete'),
-      UpdateDownloadPhase.done => version == null ? _name : i18n('update_downloaded_title', args: {'version': version}),
-      UpdateDownloadPhase.downloading =>
-        version == null
-            ? i18n('downloading_app', args: {'app': _name})
-            : i18n('update_downloading_title', args: {'version': version}),
-    };
-  }
-
-  static String _mb(int bytes) => (bytes / 1024 / 1024).toStringAsFixed(1);
-
-  String _status(_Progress progress) {
-    if (_message case final message?) return message;
-    if (_phase == UpdateDownloadPhase.done) return i18n('download_complete');
-    final total = progress.total;
-    if (total != null && total > 0) return '${_mb(progress.received)} MB / ${_mb(total)} MB';
-    if (progress.received > 0) return i18n('downloaded_mb', args: {'mb': _mb(progress.received)});
-    return i18n('download_preparing');
-  }
-
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: task,
+      builder: (context, _) => _buildDialog(context),
+    );
+  }
+
+  Widget _buildDialog(BuildContext context) {
+    final phase = task.phase;
+    final messageIsError = task.messageIsError;
+    final opening = task.opening;
+    final openFailed = task.openFailed;
     final directional = MediaQuery.navigationModeOf(context) == NavigationMode.directional;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final styles = context.textStyles;
     final stacked = MediaQuery.textScalerOf(context).scale(10) >= 10 * updateDownloadStackedScale;
-    final error = _phase == UpdateDownloadPhase.failed || _openFailed;
-    final busy = _phase == UpdateDownloadPhase.downloading || _opening;
+    final error = phase == UpdateDownloadPhase.failed || openFailed;
+    final busy = phase == UpdateDownloadPhase.downloading || opening;
 
     final icon = Container(
       key: const ValueKey('update-download-icon'),
@@ -658,37 +1114,33 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> wit
           ? SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: scheme.primary))
           : Icon(error ? AppIcons.downloadFailed : AppIcons.downloadDone, color: error ? scheme.error : scheme.primary),
     );
-    final heading = ValueListenableBuilder<_Progress>(
-      valueListenable: _progress,
-      builder: (context, progress, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            _title(),
-            key: const ValueKey('update-download-title'),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: styles.t15.copyWith(fontWeight: FontWeight.w600, color: scheme.onSurface),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            _status(progress),
-            key: const ValueKey('update-download-message'),
-            style: styles.t14.copyWith(color: _messageIsError ? scheme.error : scheme.onSurfaceVariant),
-          ),
-        ],
-      ),
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          task.titleText,
+          key: const ValueKey('update-download-title'),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: styles.t15.copyWith(fontWeight: FontWeight.w600, color: scheme.onSurface),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          task.statusText,
+          key: const ValueKey('update-download-message'),
+          style: styles.t14.copyWith(color: messageIsError ? scheme.error : scheme.onSurfaceVariant),
+        ),
+      ],
     );
-    final progressBox = ValueListenableBuilder<_Progress>(
-      valueListenable: _progress,
-      builder: (context, progress, _) {
-        final total = progress.total;
-        final value = _phase == UpdateDownloadPhase.done
+    final progressBox = Builder(
+      builder: (context) {
+        final total = task.total;
+        final value = phase == UpdateDownloadPhase.done
             ? 1.0
             : (total != null && total > 0)
-            ? (progress.received / total).clamp(0.0, 1.0)
-            : (_phase == UpdateDownloadPhase.failed ? 0.0 : null);
-        final failed = _phase == UpdateDownloadPhase.failed;
+            ? (task.received / total).clamp(0.0, 1.0)
+            : (phase == UpdateDownloadPhase.failed ? 0.0 : null);
+        final failed = phase == UpdateDownloadPhase.failed;
         final bar = LinearProgressIndicator(
           key: const ValueKey('update-download-bar'),
           value: value,
@@ -737,7 +1189,7 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> wit
     );
     final List<Widget> leading;
     final List<Widget> trailing;
-    switch (_phase) {
+    switch (phase) {
       case UpdateDownloadPhase.downloading:
         leading = [
           TextButton(
@@ -750,7 +1202,7 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> wit
           FilledButton(
             key: const ValueKey('update-download-background'),
             autofocus: directional,
-            onPressed: _moveToBackground,
+            onPressed: () => unawaited(_moveToBackground()),
             child: Text(i18n('background_download')),
           ),
         ];
@@ -759,23 +1211,20 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> wit
         trailing = [
           TextButton(
             key: const ValueKey('update-download-browser'),
-            autofocus: directional && !_canVerify,
+            autofocus: directional && !task.canVerify,
             onPressed: () => unawaited(_openInBrowser()),
             child: Text(i18n('update_open_in_browser')),
           ),
-          if (_canVerify)
+          if (task.canVerify)
             FilledButton.icon(
               key: const ValueKey('update-download-retry'),
               autofocus: directional,
-              onPressed: () {
-                _autoRetries = 0;
-                unawaited(_start());
-              },
+              onPressed: () => unawaited(task.retry()),
               icon: const Icon(AppIcons.retry, size: 18),
               label: Text(i18n('retry')),
             ),
         ];
-      case UpdateDownloadPhase.done when _opening:
+      case UpdateDownloadPhase.done when opening:
         leading = const [];
         trailing = [
           FilledButton.icon(
@@ -785,7 +1234,7 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> wit
             label: Text(i18n('update_opening')),
           ),
         ];
-      case UpdateDownloadPhase.done when _openFailed:
+      case UpdateDownloadPhase.done when openFailed:
         leading = [close];
         trailing = [
           FilledButton.icon(
@@ -812,7 +1261,7 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> wit
         trailing = [
           TextButton(
             key: const ValueKey('update-download-folder'),
-            onPressed: () => unawaited(_openFolder()),
+            onPressed: () => unawaited(task.openFolder()),
             child: Text(i18n('open_folder')),
           ),
           FilledButton.icon(

@@ -183,6 +183,30 @@ void main() {
     expect(permissions.calls, ['request']);
   });
 
+  testWidgets('the background download notifications switch asks only for notifications, with its words', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    final permissions = _Permissions(state: NotificationPermission.askable, battery: false);
+    final container = ProviderContainer(
+      overrides: [
+        backgroundPermissionsProvider.overrideWithValue(
+          BackgroundPermissions(permissions: permissions, navigator: () => navigator.currentContext),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final gate = container.read(switchGateProvider)!;
+    SwitchGateResult? result;
+    unawaited(gate(Settings.updateDownloadNotification).then((value) => result = value));
+    await tester.pumpAndSettle();
+    expect(find.text('后台下载要在通知栏显示进度和完成提醒，需要开启通知权限。'), findsOneWidget);
+    await tester.tap(find.text('去开启'));
+    await tester.pumpAndSettle();
+    expect(result, SwitchGateResult.granted);
+    expect(permissions.calls, ['request']);
+  });
+
   testWidgets('the settings switch maps the answers (U.6c gate)', (tester) async {
     final permissions = _Permissions(state: NotificationPermission.askable);
     final container = ProviderContainer(

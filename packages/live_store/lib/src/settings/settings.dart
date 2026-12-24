@@ -1037,6 +1037,9 @@ abstract final class Settings {
   /// Whether the user answered the download folder prompt (3.x `CacheController.downloadDirectoryDecisionPrefKey`).
   static const BoolSetting downloadDirectoryDecisionMade = _SourcesWindowSettings.downloadDirectoryDecisionMade;
 
+  /// Push background update download progress and completion to the notification bar (Android).
+  static const BoolSetting updateDownloadNotification = _SourcesWindowSettings.updateDownloadNotification;
+
   // ---- log (new; 3.x's switch lasted one session) ----
   /// Write the app log to a file.
   static const BoolSetting enableLocalLog = _AppSettings.enableLocalLog;

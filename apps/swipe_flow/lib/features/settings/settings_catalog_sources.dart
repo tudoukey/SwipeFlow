@@ -156,6 +156,8 @@ void _addSourcesAndRefresh(_Catalog c) {
       keywords: ['关注', '标签', '分类', '刷新', 'refresh'],
     )
     // O01.1 (V01.1): "开播提醒", a system notification, so Android only.
+    // The group's title (key kept for compatibility) reads "通知": the
+    // live alert and the background download notification sit together.
     ..group = 'settings_group_live_alert'
     ..add(
       'live_alert',
@@ -189,6 +191,22 @@ void _addSourcesAndRefresh(_Catalog c) {
       desc: 'live_alert_background_desc',
       enabledBy: Settings.liveAlertEnabled,
       keywords: ['开播', '提醒', '后台', 'background'],
+      when: _android,
+    )
+    // Background update downloads: progress (percentage + MB) and the
+    // "download complete, tap to install" notification.
+    ..add(
+      'update_download_notification',
+      'update_download_notification',
+      (context, entry) => GatedToggleTile(
+        entry: entry,
+        setting: Settings.updateDownloadNotification,
+        icon: AppIcons.settingsAutoUpdate,
+        failedKey: 'update_download_notification_apply_failed',
+      ),
+      desc: 'update_download_notification_desc',
+      settings: [Settings.updateDownloadNotification],
+      keywords: ['下载', '通知', '通知栏', 'download', 'notification'],
       when: _android,
     )
     ..group = 'settings_group_covers'

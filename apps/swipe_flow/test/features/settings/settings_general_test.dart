@@ -246,11 +246,15 @@ void main() {
         settingsRow('refresh_concurrency'),
         settingsRow('live_alert'),
         settingsRow('live_alert_tags'),
+        settingsRow('update_download_notification'),
         settingsRow('refresh_covers'),
       ]);
-      expect(_text('开播提醒'), findsNWidgets(2), reason: 'the group and the switch');
+      expect(_text('通知'), findsOneWidget, reason: 'the notification group');
+      expect(_text('开播提醒'), findsOneWidget, reason: 'the switch');
       expect(_inRow('live_alert', find.byType(Switch)), findsOneWidget);
       expect(h.settings.get(Settings.liveAlertEnabled), isFalse);
+      expect(_inRow('update_download_notification', find.byType(Switch)), findsOneWidget);
+      expect(h.settings.get(Settings.updateDownloadNotification), isTrue);
       expect(_inRow('live_alert_tags', _text(withoutOrphan('打开“开播提醒”后生效'))), findsOneWidget);
 
       await tapSettings(tester, settingsRow('live_alert'));
@@ -315,6 +319,7 @@ void main() {
             if (entry.when(env)) entry.id,
         ];
         expect(ids.contains('live_alert') && ids.contains('live_alert_tags'), shown, reason: '$platform');
+        expect(ids.contains('update_download_notification'), shown, reason: '$platform');
       }
     });
 

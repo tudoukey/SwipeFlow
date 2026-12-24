@@ -320,6 +320,15 @@ abstract final class _SourcesWindowSettings {
     scope: SettingScope.internal,
   );
 
+  /// Push background update download progress (percentage and transferred
+  /// size) and completion to Android's notification bar. On by default;
+  /// off downloads without the foreground-service notification.
+  static const updateDownloadNotification = BoolSetting(
+    'updateDownloadNotification',
+    section: 'cache',
+    defaultValue: true,
+  );
+
   static const List<Setting<Object>> sourcesAndWindow = [
     favoritePagingMode,
     favoritePageSize,
@@ -370,5 +379,6 @@ abstract final class _SourcesWindowSettings {
     webdavAutoBackupIncludeAccounts,
     downloadDirectoryPath,
     downloadDirectoryDecisionMade,
+    updateDownloadNotification,
   ];
 }

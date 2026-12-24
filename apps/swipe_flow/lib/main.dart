@@ -21,6 +21,7 @@ import 'package:swipe_flow/app/launch_failure.dart';
 import 'package:swipe_flow/app/remote_runtime.dart';
 import 'package:swipe_flow/app/services.dart';
 import 'package:swipe_flow/app/startup.dart';
+import 'package:swipe_flow/features/version/update_download.dart' show startUpdateDownloadTapListener;
 import 'package:swipe_flow/i18n/i18n.dart';
 import 'package:swipe_flow/platform/plugins.dart';
 
@@ -86,6 +87,8 @@ Future<void> _launch(List<String> args) async {
   );
   // Shares, shortcuts and share codes on the clipboard (F.0a).
   SystemIntake.start(services);
+  // Taps on the update download notifications (progress / complete).
+  unawaited(startUpdateDownloadTapListener());
   installPlaybackRemote(services);
   if (services.launch.projection && DesktopShell.supported) {
     await WidgetsBinding.instance.endOfFrame;

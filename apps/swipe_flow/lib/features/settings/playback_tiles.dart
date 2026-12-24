@@ -78,12 +78,17 @@ typedef SwitchGate = Future<SwitchGateResult> Function(BoolSetting setting);
 final Provider<SwitchGate?> switchGateProvider = Provider((ref) {
   final permissions = ref.watch(backgroundPermissionsProvider);
   if (permissions == null) return null;
-  Future<PermissionAnswer> ask(BoolSetting setting) => setting == Settings.liveAlertEnabled
-      ? permissions.confirmNotifications(
-          content: i18n('permission_live_alert_content'),
-          blockedContent: i18n('permission_live_alert_blocked_content'),
-        )
-      : permissions.confirm();
+  Future<PermissionAnswer> ask(BoolSetting setting) => switch (setting) {
+    Settings.liveAlertEnabled => permissions.confirmNotifications(
+      content: i18n('permission_live_alert_content'),
+      blockedContent: i18n('permission_live_alert_blocked_content'),
+    ),
+    Settings.updateDownloadNotification => permissions.confirmNotifications(
+      content: i18n('permission_update_download_content'),
+      blockedContent: i18n('permission_update_download_blocked_content'),
+    ),
+    _ => permissions.confirm(),
+  };
   return (setting) async => switch (await ask(setting)) {
     PermissionAnswer.granted => SwitchGateResult.granted,
     PermissionAnswer.denied => SwitchGateResult.denied,

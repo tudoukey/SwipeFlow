@@ -740,7 +740,7 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('Back then reopen waits for the old target write before offering verified Install', (tester) async {
+    testWidgets('Back then reopen reattaches to the running download and offers verified Install', (tester) async {
       final folder = _temp();
       final http = _PayloadHttp([3, 2, 1]);
       final operations = _HeldFirstWrite();
@@ -787,8 +787,8 @@ void main() {
         await _until(tester, () => folderCalls == 2);
         expect(folderCalls, 2);
         expect(find.byKey(const ValueKey('update-download-dialog')), findsOneWidget);
-        // Let unrelated file work finish while the reopened download waits for
-        // its old owner. No extra production lifecycle hooks are needed.
+        // Let unrelated file work finish while the reopened dialog reattaches
+        // to the same download. No extra production lifecycle hooks are needed.
         await tester.runAsync(() async {
           await FileDownloader(_PayloadHttp([1, 2, 3]))
               .download([Uri.parse(file.url)], File('${folder.path}/unrelated'));
@@ -1076,6 +1076,61 @@ void main() {
       await _until(tester, () => h2.toasts.length > 1);
       expect(h2.toasts.last, '下载完成');
       expect(File('${folder2.path}/${_apk('9.0.0').name}').existsSync(), isTrue);
+    });
+
+    testWidgets('a background completion is kept: reopening shows Install and never downloads again', (tester) async {
+      final folder = _temp();
+      final http = _GatedHttp(size: _downloadBytes.length);
+      final h = await _pump(tester, overrides: [updateDownloadToolsProvider.overrideWithValue(_tools(http, folder))]);
+      final context = tester.element(find.text('home'));
+      await _showUpdateDownload(
+        tester,
+        context,
+        file: _apk('9.0.0'),
+        sources: [_apk('9.0.0').url],
+        update: _info('9.0.0'),
+      );
+      await _until(tester, () => http.opens > 0);
+      await tester.tap(find.byKey(const ValueKey('update-download-background')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('update-download-dialog')), findsNothing);
+      http.body.add(_downloadBytes);
+      unawaited(http.body.close());
+      await _until(tester, () => h.toasts.contains('下载完成'));
+      expect(http.opens, 1);
+      final reopened = await _showUpdateDownload(
+        tester,
+        context,
+        file: _apk('9.0.0'),
+        sources: [_apk('9.0.0').url],
+        update: _info('9.0.0'),
+      );
+      await _until(tester, () => find.byKey(const ValueKey('update-download-install')).evaluate().isNotEmpty);
+      expect(find.byKey(const ValueKey('update-download-install')), findsOneWidget);
+      expect(http.opens, 1, reason: 'the finished file is reused, not downloaded again');
+      await tester.tap(find.byKey(const ValueKey('update-download-close')));
+      await _until(tester, () => reopened.completed);
+      expect(find.byKey(const ValueKey('update-download-dialog')), findsNothing);
+    });
+
+    testWidgets('an already verified package on disk is reused without any request', (tester) async {
+      final folder = _temp();
+      final file = _apk('9.0.0');
+      File('${folder.path}/${file.name}').writeAsBytesSync(_downloadBytes);
+      final http = _GatedHttp(size: _downloadBytes.length);
+      await _pump(tester, overrides: [updateDownloadToolsProvider.overrideWithValue(_tools(http, folder))]);
+      final reopened = await _showUpdateDownload(
+        tester,
+        tester.element(find.text('home')),
+        file: file,
+        sources: [file.url],
+        update: _info('9.0.0'),
+      );
+      await _until(tester, () => find.byKey(const ValueKey('update-download-install')).evaluate().isNotEmpty);
+      expect(find.byKey(const ValueKey('update-download-install')), findsOneWidget);
+      expect(http.opens, 0, reason: 'the verified file is reused');
+      await tester.tap(find.byKey(const ValueKey('update-download-close')));
+      await _until(tester, () => reopened.completed);
     });
   });
 
