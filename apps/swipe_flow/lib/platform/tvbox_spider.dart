@@ -53,7 +53,8 @@ Future<TvBoxSniffResult?> _sniffWeb(String url, Map<String, String> headers, {in
       'timeoutMs': timeoutMs,
     });
     if (result == null) return null;
-    final hitUrl = (result['url'] as? String)?.trim() ?? '';
+    final rawUrl = result['url'];
+    final hitUrl = rawUrl is String ? rawUrl.trim() : '';
     final hitHeaders = <String, String>{};
     final rawHeaders = result['headers'];
     if (rawHeaders is Map) {
@@ -63,7 +64,8 @@ Future<TvBoxSniffResult?> _sniffWeb(String url, Map<String, String> headers, {in
         if (key.isNotEmpty && value.isNotEmpty) hitHeaders[key] = value;
       }
     }
-    final message = (result['message'] as? String)?.trim() ?? '';
+    final rawMessage = result['message'];
+    final message = rawMessage is String ? rawMessage.trim() : '';
     if (hitUrl.isEmpty) {
       return TvBoxSniffResult(url: '', headers: const {}, message: message);
     }
