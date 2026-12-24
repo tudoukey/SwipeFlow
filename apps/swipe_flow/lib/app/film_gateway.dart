@@ -17,6 +17,7 @@ final Provider<TvBoxClient> tvboxClientProvider = Provider((ref) {
   return TvBoxClient(
     spiderHost: tvBoxSpiderHost,
     netConfigSink: tvBoxNetConfigSink,
+    webSniffer: tvBoxWebSniffer,
     tmdbApiKey: () => settings.get(Settings.tmdbApiKey),
   );
 });

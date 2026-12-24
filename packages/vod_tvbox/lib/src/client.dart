@@ -26,6 +26,16 @@ typedef TvBoxSpiderHost = Future<String> Function(TvBoxSite site, String action,
 /// proxy, doh) to the platform host.
 typedef TvBoxNetConfigSink = Future<void> Function(Map<String, Object?> config);
 
+/// Sniffs a web player page (a parse=1 page URL or a type-0 sniff rule
+/// URL with the episode URL appended) for the real media URL. Returns
+/// null when no sniffer is available or nothing came back; the
+/// failure reason, when known, is in [TvBoxSniffResult.message].
+typedef TvBoxWebSniffer = Future<TvBoxSniffResult?> Function(
+  String url,
+  Map<String, String> headers, {
+  int timeoutMs,
+});
+
 /// Decompresses a deflate-encoded body, accepting both raw deflate and
 /// zlib-wrapped bytes; null when neither shape inflates.
 List<int>? decodeTvBoxDeflateBody(List<int> bytes) {
@@ -137,16 +147,19 @@ final class TvBoxClient {
     String userAgent = tvBoxUserAgent,
     TvBoxSpiderHost? spiderHost,
     TvBoxNetConfigSink? netConfigSink,
+    TvBoxWebSniffer? webSniffer,
     String Function()? tmdbApiKey,
   }) : _injectedTransport = transport,
        _spiderHost = spiderHost,
        _netConfigSink = netConfigSink,
+       _webSniffer = webSniffer,
        _tmdbApiKey = tmdbApiKey,
        _userAgent = userAgent.trim().isEmpty ? tvBoxUserAgent : userAgent.trim();
 
   final TvBoxTransport? _injectedTransport;
   final TvBoxSpiderHost? _spiderHost;
   final TvBoxNetConfigSink? _netConfigSink;
+  final TvBoxWebSniffer? _webSniffer;
   final String Function()? _tmdbApiKey;
 
   TvBoxTransport get _transport => _injectedTransport ?? _defaultTransport;
@@ -1158,12 +1171,21 @@ final class TvBoxClient {
     if (result.parse && result.url.isNotEmpty) {
       result = await _jsonParse(flag, result);
     }
+    if (_webSniffer != null &&
+        result.parse &&
+        result.url.isNotEmpty &&
+        !isTvBoxDirectMediaUrl(result.url)) {
+      result = await _webSniff(site, flag, result);
+    }
     if (result.url.isEmpty) {
+      final siteLabel = firstNonEmpty([site.name, site.key, '未知站点']);
+      final flagPart = flag.trim().isEmpty ? '' : '，线路「${flag.trim()}」';
+      final detail = result.message.isEmpty
+          ? '没有拿到可播放的地址'
+          : '没有拿到可播放的地址：${result.message}';
       throw TvBoxException(
         TvBoxErrorKind.noPlayableUrl,
-        result.message.isEmpty
-            ? '没有拿到可播放的地址'
-            : '没有拿到可播放的地址：${result.message}',
+        '$detail（站点「$siteLabel」$flagPart）',
       );
     }
     if (result.streams.isNotEmpty) {
@@ -1205,6 +1227,7 @@ final class TvBoxClient {
     Map<String, String>? headers,
     bool? parse,
     bool? jx,
+    String? message,
   }) => TvBoxPlayResult(
     url: url ?? result.url,
     streams: streams ?? result.streams,
@@ -1215,7 +1238,7 @@ final class TvBoxClient {
     format: result.format,
     subs: result.subs,
     danmakuUrl: result.danmakuUrl,
-    message: result.message,
+    message: message ?? result.message,
   );
 
   ({String url, Map<String, String> headers}) _resolveStreamUrl(String rawUrl) {
@@ -1266,6 +1289,93 @@ final class TvBoxClient {
       headers: mergeTvBoxHeaders(result.headers, parseTvBoxHeaderValue(header)),
       parse: false,
       jx: false,
+    );
+  }
+
+  static const int _webSniffTimeoutMs = 15000;
+
+  /// Android WebView fallback for parse=1 web pages: sniffs the page
+  /// itself first, then up to two matching type-0 sniff parse rules.
+  /// A hit replaces the URL/headers and clears parse/jx; with no hit
+  /// the original result is kept and its message carries diagnostics.
+  Future<TvBoxPlayResult> _webSniff(TvBoxSite site, String flag, TvBoxPlayResult result) async {
+    final sniffer = _webSniffer;
+    if (sniffer == null) return result;
+    final sourceUrl = result.url.trim();
+    if (sourceUrl.isEmpty) return result;
+    final notes = <String>[];
+    final baseHeaders = mergeTvBoxHeaders(
+      mergeTvBoxHeaders({'User-Agent': tvBoxBrowserUserAgent}, site.headers),
+      result.headers,
+    );
+
+    Map<String, String> sniffHeaders(String target) {
+      final host = Uri.tryParse(target)?.host ?? '';
+      return host.isEmpty ? Map<String, String>.of(baseHeaders) : _withConfigHeaders(host, baseHeaders);
+    }
+
+    Future<TvBoxSniffResult?> runSniff(String target, Map<String, String> headers) async {
+      try {
+        final sniffed = await sniffer(target, headers, timeoutMs: _webSniffTimeoutMs);
+        if (sniffed == null) {
+          notes.add('嗅探器不可用');
+          return null;
+        }
+        if (sniffed.url.trim().isNotEmpty) return sniffed;
+        final reason = sniffed.message.trim();
+        if (reason.isNotEmpty) notes.add(reason);
+        return null;
+      } on Object catch (error) {
+        notes.add('嗅探异常：$error');
+        return null;
+      }
+    }
+
+    TvBoxPlayResult applyHit(TvBoxSniffResult hit) {
+      final hitHeaders = <String, String>{};
+      for (final entry in hit.headers.entries) {
+        final key = entry.key.trim();
+        final value = entry.value.trim();
+        if (key.isNotEmpty && value.isNotEmpty) hitHeaders[key] = value;
+      }
+      return _copyPlay(
+        result,
+        url: hit.url.trim(),
+        streams: const [],
+        headers: mergeTvBoxHeaders(result.headers, hitHeaders),
+        parse: false,
+        jx: false,
+      );
+    }
+
+    if (isTvBoxHttpUrl(sourceUrl)) {
+      final hit = await runSniff(sourceUrl, sniffHeaders(sourceUrl));
+      if (hit != null) return applyHit(hit);
+    }
+
+    final rules = [
+      for (final parse in _parses)
+        if (parse.type == 0 &&
+            parse.url.trim().isNotEmpty &&
+            (parse.flags.isEmpty || parse.flags.contains(flag)))
+          parse,
+    ];
+    for (final rule in rules.take(2)) {
+      final ruleUrl = rule.url.trim();
+      final target = ruleUrl + Uri.encodeQueryComponent(sourceUrl);
+      final hit = await runSniff(target, mergeTvBoxHeaders(sniffHeaders(target), rule.headers));
+      if (hit != null) return applyHit(hit);
+    }
+
+    final host = Uri.tryParse(sourceUrl)?.host ?? '';
+    final snippet = sourceUrl.length > 140 ? '${sourceUrl.substring(0, 140)}…' : sourceUrl;
+    final detail = notes.where((note) => note.isNotEmpty).join('；');
+    final diagnostic =
+        '已尝试 WebView 嗅探未捕获直链（目标 ${host.isEmpty ? snippet : host}：$snippet）'
+        '${detail.isEmpty ? '' : '；$detail'}';
+    return _copyPlay(
+      result,
+      message: result.message.trim().isEmpty ? diagnostic : '${result.message.trim()}；$diagnostic',
     );
   }
 

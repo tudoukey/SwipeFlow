@@ -603,6 +603,98 @@ void main() {
     expect(result.headers['Referer'], 'https://share.example.com/');
   });
 
+  test('parse=1 web page is sniffed by the injected WebView sniffer', () async {
+    final seen = <String>[];
+    final client = TvBoxClient(
+      webSniffer: (url, headers, {timeoutMs = 15000}) async {
+        seen.add(url);
+        expect(headers['Referer'], 'https://share.example.com/');
+        expect(headers['User-Agent'], isNotEmpty);
+        return const TvBoxSniffResult(
+          url: 'https://cdn.example.com/real.m3u8',
+          headers: {
+            'Referer': 'https://sniff.example.com/',
+            'User-Agent': 'SniffUA/1.0',
+            'Cookie': 'token=1',
+          },
+        );
+      },
+    );
+    await client.parseTextConfig(
+      jsonEncode({
+        'sites': [
+          {'key': 'cms', 'name': 'CMS站', 'type': 1, 'api': 'https://cms.example.com/api'},
+        ],
+      }),
+    );
+    const site = TvBoxSite(
+      key: 'cms',
+      name: 'CMS站',
+      type: TvBoxSiteType.cmsJson,
+      api: 'https://cms.example.com/api',
+      headers: {'Referer': 'https://share.example.com/'},
+    );
+    final result = await client.play(site, '线路1', 'https://share.example.com/watch/9');
+    expect(seen, ['https://share.example.com/watch/9']);
+    expect(result.url, 'https://cdn.example.com/real.m3u8');
+    expect(result.streams, isEmpty);
+    expect(result.parse, isFalse);
+    expect(result.jx, isFalse);
+    expect(result.headers['Referer'], 'https://sniff.example.com/');
+    expect(result.headers['User-Agent'], 'SniffUA/1.0');
+    expect(result.headers['Cookie'], 'token=1');
+  });
+
+  test('web sniffer falls back to a matching type-0 sniff parse rule', () async {
+    final calls = <String>[];
+    const source = 'https://share.example.com/watch/9';
+    final ruleTarget = 'https://jx.example.com/play?url=${Uri.encodeQueryComponent(source)}';
+    final client = TvBoxClient(
+      webSniffer: (url, headers, {timeoutMs = 15000}) async {
+        calls.add(url);
+        if (url == ruleTarget) {
+          expect(headers['Referer'], 'https://jx.example.com/');
+          return const TvBoxSniffResult(
+            url: 'https://cdn.example.com/rule.m3u8',
+            headers: {'Referer': 'https://jx.example.com/', 'Cookie': 'sid=9'},
+          );
+        }
+        return null;
+      },
+    );
+    await client.parseTextConfig(
+      jsonEncode({
+        'sites': [
+          {'key': 'cms', 'name': 'CMS站', 'type': 1, 'api': 'https://cms.example.com/api'},
+        ],
+        'parses': [
+          {
+            'name': '网页嗅探',
+            'type': 0,
+            'url': 'https://jx.example.com/play?url=',
+            'ext': {
+              'flag': ['线路1'],
+              'header': {'Referer': 'https://jx.example.com/'},
+            },
+          },
+          {
+            'name': '不匹配线路',
+            'type': 0,
+            'url': 'https://other.example.com/?url=',
+            'ext': {'flag': ['其他线路']},
+          },
+        ],
+      }),
+    );
+    final result = await client.play(cmsSite, '线路1', source);
+    expect(calls, [source, ruleTarget]);
+    expect(result.url, 'https://cdn.example.com/rule.m3u8');
+    expect(result.parse, isFalse);
+    expect(result.jx, isFalse);
+    expect(result.headers['Referer'], 'https://jx.example.com/');
+    expect(result.headers['Cookie'], 'sid=9');
+  });
+
   test('XML CMS home and detail with CDATA routes', () async {
     const xmlSite = TvBoxSite(
       key: 'xml',

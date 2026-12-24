@@ -41,6 +41,42 @@ Future<void> tvBoxNetConfigSink(Map<String, Object?> config) async {
   }
 }
 
+/// Android hidden-WebView sniffer for TVBox parse=1 web pages and
+/// type-0 sniff parse rules; null off Android.
+TvBoxWebSniffer? get tvBoxWebSniffer => Platform.isAndroid ? _sniffWeb : null;
+
+Future<TvBoxSniffResult?> _sniffWeb(String url, Map<String, String> headers, {int timeoutMs = 15000}) async {
+  try {
+    final result = await _channel.invokeMapMethod<String, Object?>('sniff', {
+      'url': url,
+      'headers': headers,
+      'timeoutMs': timeoutMs,
+    });
+    if (result == null) return null;
+    final hitUrl = (result['url'] as? String)?.trim() ?? '';
+    final hitHeaders = <String, String>{};
+    final rawHeaders = result['headers'];
+    if (rawHeaders is Map) {
+      for (final entry in rawHeaders.entries) {
+        final key = entry.key?.toString().trim() ?? '';
+        final value = entry.value?.toString().trim() ?? '';
+        if (key.isNotEmpty && value.isNotEmpty) hitHeaders[key] = value;
+      }
+    }
+    final message = (result['message'] as? String)?.trim() ?? '';
+    if (hitUrl.isEmpty) {
+      return TvBoxSniffResult(url: '', headers: const {}, message: message);
+    }
+    return TvBoxSniffResult(url: hitUrl, headers: hitHeaders, message: message);
+  } on PlatformException catch (e) {
+    return TvBoxSniffResult(url: '', headers: const {}, message: e.message ?? 'WebView 嗅探失败');
+  } on MissingPluginException {
+    return null;
+  } on Object {
+    return null;
+  }
+}
+
 /// Tail of the on-device spider crash/error log (Android only).
 Future<String> tvBoxSpiderLog() async {
   if (!Platform.isAndroid) return '';

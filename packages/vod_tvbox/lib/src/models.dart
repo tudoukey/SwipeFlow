@@ -690,6 +690,22 @@ final class TvBoxPlayResult {
   final String message;
 }
 
+/// Result of sniffing a web player page for its real media URL.
+@immutable
+final class TvBoxSniffResult {
+  /// Creates a sniff result.
+  const new({required this.url, this.headers = const {}, this.message = ''});
+
+  /// Captured media URL; empty when nothing was found.
+  final String url;
+
+  /// Request headers captured for the media URL.
+  final Map<String, String> headers;
+
+  /// Failure/timeout reason when [url] is empty.
+  final String message;
+}
+
 /// One live TV channel with one or more stream URLs (lines).
 @immutable
 final class TvBoxLiveChannel {

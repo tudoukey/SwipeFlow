@@ -80,6 +80,7 @@ class TvBoxSpiderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             pySpiders.values.forEach { runCatching { it.destroy() } }
             pySpiders.clear()
         }
+        TvBoxWebSniffer.cancelAll()
         TvBoxLocalProxyServer.logger = null
         TvBoxLocalProxyServer.clearRegistrations()
         TvBoxLocalProxyServer.stop()
@@ -100,6 +101,38 @@ class TvBoxSpiderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             "clearLog" -> {
                 runCatching { logFile()?.delete() }
                 result.success(null)
+                return
+            }
+            "sniff" -> {
+                val sniffArgs = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
+                val url = sniffArgs["url"] as? String ?: ""
+                val rawHeaders = sniffArgs["headers"] as? Map<*, *> ?: emptyMap<Any, Any>()
+                val headers = LinkedHashMap<String, String>()
+                for (entry in rawHeaders.entries) {
+                    val key = entry.key?.toString()?.trim() ?: ""
+                    val value = entry.value?.toString() ?: ""
+                    if (key.isNotEmpty() && value.isNotBlank()) headers[key] = value
+                }
+                val timeoutMs = when (val raw = sniffArgs["timeoutMs"]) {
+                    is Number -> raw.toLong()
+                    is String -> raw.toLongOrNull() ?: 15_000L
+                    else -> 15_000L
+                }.coerceIn(1_000L, 60_000L)
+                val ctx = context
+                if (ctx == null) {
+                    result.success(
+                        mapOf(
+                            "url" to "",
+                            "headers" to emptyMap<String, String>(),
+                            "message" to "嗅探不可用（缺少上下文）",
+                        ),
+                    )
+                    return
+                }
+                TvBoxWebSniffer.sniff(ctx, url, headers, timeoutMs) { res ->
+                    runCatching { result.success(res) }
+                        .onFailure { logCrash("sniff 回调失败", it) }
+                }
                 return
             }
             "call" -> Unit
