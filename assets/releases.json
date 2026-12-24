@@ -1,5 +1,43 @@
 [
   {
+    "version": "6.2.1",
+    "build_number": 6030,
+    "title": "刷流 SwipeFlow v6.2.1（构建 6030 · 测试版）",
+    "date": "2026-12-24",
+    "github": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6030",
+    "author": {
+      "name": "tudoukey",
+      "avatar": "https://github.com/tudoukey.png"
+    },
+    "changelog": "# 刷流 SwipeFlow 6.2.1（构建 6030 · 测试版）\n\n- 对应 Android #120 构建，提交 e26b9e7。\n- feat(ui): full Pickle-style liquid glass overhaul with ambient backdrop and floating pill nav (6.2.1+6030)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。\n",
+    "files": [
+      {
+        "name": "SwipeFlow-6.2.1-6030-android-arm64-v8a-release.apk",
+        "size": "154.27mb",
+        "downloads": 0,
+        "url": "https://github.com/tudoukey/SwipeFlow/releases/download/v6.2.1+6030/SwipeFlow-6.2.1-6030-android-arm64-v8a-release.apk",
+        "size_bytes": 161768977,
+        "sha256": "eddb4bffce9859da781e72c8d676a2abe995b21c2ada17071b0c8dd7c8a12599"
+      },
+      {
+        "name": "SwipeFlow-6.2.1-6030-android-armeabi-v7a-release.apk",
+        "size": "127.97mb",
+        "downloads": 0,
+        "url": "https://github.com/tudoukey/SwipeFlow/releases/download/v6.2.1+6030/SwipeFlow-6.2.1-6030-android-armeabi-v7a-release.apk",
+        "size_bytes": 134186323,
+        "sha256": "50d6b4856bc5276fd89c5e885c039b020251bbe1b7dc9a3348393e62ab04faf3"
+      },
+      {
+        "name": "SwipeFlow-6.2.1-6030-android-x86_64-release.apk",
+        "size": "165.64mb",
+        "downloads": 0,
+        "url": "https://github.com/tudoukey/SwipeFlow/releases/download/v6.2.1+6030/SwipeFlow-6.2.1-6030-android-x86_64-release.apk",
+        "size_bytes": 173684182,
+        "sha256": "d08c697d88c3eb00944361417fd7c87064c006cf17afe13426432f13e3ba6807"
+      }
+    ]
+  },
+  {
     "tag": "v6.2.1+6029",
     "name": "刷流 v6.2.1（构建 6029 · 测试版）",
     "version": "6.2.1",
