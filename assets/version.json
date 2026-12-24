@@ -1,10 +1,10 @@
 {
   "version": "6.2.1",
-  "build_number": 6032,
-  "version_num": 602106032,
-  "version_desc": "- 对应 Android #123 构建，提交 f5f4bb5。\n- feat(tvbox): improve poster scraping fallbacks and add jsoup/CryptoJS JS spider shims (6.2.1+6032)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+  "build_number": 6033,
+  "version_num": 602106033,
+  "version_desc": "- 对应 Android #124 构建，提交 859916c。\n- feat(tvbox): pass vipFlags, add trust-all/deflate, config headers/proxy/hosts/doh, and JAR md5 URL support (6.2.1+6033)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
   "prerelease": true,
-  "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6032",
+  "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6033",
   "android_abis": [
     "arm64-v8a",
     "armeabi-v7a",
@@ -13,11 +13,11 @@
   "platforms": {
     "android": {
       "version": "6.2.1",
-      "build_number": 6032,
-      "version_num": 602106032,
-      "version_desc": "- 对应 Android #123 构建，提交 f5f4bb5。\n- feat(tvbox): improve poster scraping fallbacks and add jsoup/CryptoJS JS spider shims (6.2.1+6032)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+      "build_number": 6033,
+      "version_num": 602106033,
+      "version_desc": "- 对应 Android #124 构建，提交 859916c。\n- feat(tvbox): pass vipFlags, add trust-all/deflate, config headers/proxy/hosts/doh, and JAR md5 URL support (6.2.1+6033)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
       "prerelease": true,
-      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6032",
+      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6033",
       "android_abis": [
         "arm64-v8a",
         "armeabi-v7a",
@@ -26,11 +26,11 @@
     },
     "windows": {
       "version": "6.2.1",
-      "build_number": 6032,
-      "version_num": 602106032,
-      "version_desc": "- 对应 Android #123 构建，提交 f5f4bb5。\n- feat(tvbox): improve poster scraping fallbacks and add jsoup/CryptoJS JS spider shims (6.2.1+6032)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+      "build_number": 6033,
+      "version_num": 602106033,
+      "version_desc": "- 对应 Android #124 构建，提交 859916c。\n- feat(tvbox): pass vipFlags, add trust-all/deflate, config headers/proxy/hosts/doh, and JAR md5 URL support (6.2.1+6033)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
       "prerelease": true,
-      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6032",
+      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6033",
       "windows_msix_available": false
     }
   },
