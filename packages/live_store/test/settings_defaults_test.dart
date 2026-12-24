@@ -375,6 +375,7 @@ const Map<String, Object> newInV4 = {
   'webdavAutoBackupIncludeAccounts': false, // J04.2: as manual uploads
   'floatingMascotEnabled': false, // 6.2.1+6037: the floating mascot overlay is opt-in
   'floatingMascotStyle': 'cycle', // 6.2.1+6037: both mascots take turns
+  'floatingMascotSize': 72, // 6.2.1+6038: the mascot's size in dp
 };
 
 /// The range of every number setting: 3.x's clamps on start and on a backup
@@ -386,6 +387,7 @@ const Map<String, (num?, num?)> ranges = {
   'danmakuConnectionCountdownSeconds': (10, 86400),
   'danmakuConnectionDailyMinute': (0, 1439),
   'autoRefreshTime': (null, null), // 3.x never read it
+  'floatingMascotSize': (48, 120), // 6.2.1+6038: the mascot's size in dp
   'lastAutoUpdateCheckAt': (0, null), // epoch milliseconds, 0 = never
   'asmrSleepMinutes': (1, 525600),
   'autoSwitchCandidateLimit': (0, 10000),

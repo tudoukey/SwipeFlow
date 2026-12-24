@@ -1003,6 +1003,8 @@
     "floating_mascot_desc": "Floats over other apps · drag to snap to an edge · tap to open SwipeFlow · double-tap to switch",
     "floating_mascot_permission_message": "The floating mascot needs the \"Display over other apps\" permission to float above other apps. Allow it in system settings and come back to SwipeFlow; it turns on automatically.",
     "floating_mascot_permission_title": "Display over other apps needed",
+    "floating_mascot_size": "Mascot size",
+    "floating_mascot_size_desc": "Drag the slider to resize the floating mascot (48–120)",
     "floating_mascot_start_failed": "Could not start the mascot. Check the display-over-other-apps permission and try again.",
     "floating_mascot_style": "Mascot style",
     "floating_mascot_style_cat": "Glass headphones cat",

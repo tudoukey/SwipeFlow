@@ -1003,6 +1003,8 @@
     "floating_mascot_desc": "Nổi trên các ứng dụng khác · kéo để bám cạnh · chạm để mở SwipeFlow · chạm đúp để đổi",
     "floating_mascot_permission_message": "Linh vật nổi cần quyền \"Hiển thị trên ứng dụng khác\" để nổi trên các ứng dụng khác. Hãy bật trong cài đặt hệ thống rồi quay lại SwipeFlow; linh vật sẽ tự bật.",
     "floating_mascot_permission_title": "Cần quyền hiển thị trên ứng dụng khác",
+    "floating_mascot_size": "Kích thước linh vật",
+    "floating_mascot_size_desc": "Kéo thanh trượt để thay đổi kích thước linh vật nổi (48–120)",
     "floating_mascot_start_failed": "Không thể khởi động linh vật. Hãy kiểm tra quyền hiển thị trên ứng dụng khác và thử lại.",
     "floating_mascot_style": "Kiểu linh vật",
     "floating_mascot_style_cat": "Mèo tai nghe thủy tinh",

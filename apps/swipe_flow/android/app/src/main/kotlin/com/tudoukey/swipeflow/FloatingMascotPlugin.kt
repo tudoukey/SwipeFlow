@@ -20,6 +20,7 @@ import io.flutter.plugin.common.MethodChannel
  *   false without the overlay permission or when the start is refused;
  * - `stop`: hides the mascot and stops the service;
  * - `updateStyle {style, size?}`: updates the running mascot;
+ * - `updateSize {size}`: changes the size (dp, 48..120) of the running mascot;
  * - `isRunning`: whether the service is alive in this process.
  */
 internal class FloatingMascotPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler {
@@ -80,6 +81,11 @@ internal class FloatingMascotPlugin : FlutterPlugin, ActivityAware, MethodChanne
                 val style = call.argument<String>("style") ?: FloatingMascotService.STYLE_CYCLE
                 val size = call.argument<Number>("size")?.toFloat()
                 FloatingMascotService.update(ctx, style, size)
+                result.success(null)
+            }
+            "updateSize" -> {
+                val size = call.argument<Number>("size")?.toFloat()
+                if (size != null) FloatingMascotService.updateSize(ctx, size)
                 result.success(null)
             }
             "isRunning" -> result.success(FloatingMascotService.isRunning())

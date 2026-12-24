@@ -1002,6 +1002,8 @@
     "floating_mascot_desc": "可浮在其他軟體上，拖動貼邊 · 點擊回刷流 · 雙擊換一隻",
     "floating_mascot_permission_message": "桌面動態掛件需要「顯示在其他應用程式上層」權限才能浮在其他軟體上。到系統設定開啟後回到刷流，會自動開啟。",
     "floating_mascot_permission_title": "需要懸浮窗權限",
+    "floating_mascot_size": "掛件大小",
+    "floating_mascot_size_desc": "拖動滑塊調節懸浮掛件的大小（48–120）",
     "floating_mascot_start_failed": "掛件啟動失敗，請確認懸浮窗權限後再試",
     "floating_mascot_style": "掛件樣式",
     "floating_mascot_style_cat": "玻璃耳機小貓",

@@ -1003,6 +1003,8 @@
     "floating_mascot_desc": "Fluttua sopra le altre app · trascina per agganciarla al bordo · tocca per aprire SwipeFlow · doppio tocco per cambiare",
     "floating_mascot_permission_message": "La mascotte fluttuante richiede il permesso \"Visualizza sopra altre app\" per fluttuare sopra le altre applicazioni. Attivalo nelle impostazioni di sistema e torna su SwipeFlow; si attiverà automaticamente.",
     "floating_mascot_permission_title": "Serve il permesso di sovrapposizione",
+    "floating_mascot_size": "Dimensione della mascotte",
+    "floating_mascot_size_desc": "Trascina il cursore per ridimensionare la mascotte fluttuante (48–120)",
     "floating_mascot_start_failed": "Impossibile avviare la mascotte. Controlla il permesso di sovrapposizione e riprova.",
     "floating_mascot_style": "Stile della mascotte",
     "floating_mascot_style_cat": "Gatto con cuffie di vetro",

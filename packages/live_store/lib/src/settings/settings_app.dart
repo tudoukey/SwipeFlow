@@ -226,6 +226,15 @@ abstract final class _AppSettings {
     allowed: {'pink', 'cat', 'cycle'},
   );
 
+  /// Size of the floating overlay in dp (6.2.1+6038): 48..120, 72 by default.
+  static const floatingMascotSize = IntSetting(
+    'floatingMascotSize',
+    section: 'app',
+    defaultValue: 72,
+    min: 48,
+    max: 120,
+  );
+
   // ---- favorite (favorite_room_controller.dart:16-24) ----
 
   /// Platforms shown on the home tabs, in order.
@@ -345,6 +354,7 @@ abstract final class _AppSettings {
     tmdbApiKey,
     floatingMascotEnabled,
     floatingMascotStyle,
+    floatingMascotSize,
     hotAreasList,
     preferPlatform,
     historyLimit,

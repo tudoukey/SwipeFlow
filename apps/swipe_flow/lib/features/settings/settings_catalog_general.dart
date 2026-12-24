@@ -58,6 +58,15 @@ void _addGeneralNetworkAndData(_Catalog c) {
       keywords: ['挂件', '样式', '粉发', '小猫', 'mascot', 'style'],
       when: _android,
     )
+    ..add(
+      'floating_mascot_size',
+      'floating_mascot_size',
+      (context, entry) => FloatingMascotSizeTile(entry: entry),
+      desc: 'floating_mascot_size_desc',
+      settings: [Settings.floatingMascotSize],
+      keywords: ['挂件', '大小', '尺寸', '缩放', 'mascot', 'size'],
+      when: _android,
+    )
     ..group = 'settings_group_launch'
     ..add(
       'startup',

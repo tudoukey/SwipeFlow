@@ -24,6 +24,21 @@ abstract final class FloatingMascot {
   /// The two take turns (the default).
   static const String styleCycle = 'cycle';
 
+  /// The smallest mascot size the slider offers, in dp.
+  static const int minSizeDp = 48;
+
+  /// The largest mascot size the slider offers, in dp.
+  static const int maxSizeDp = 120;
+
+  /// The mascot size until the user picks another, in dp.
+  static const int defaultSizeDp = 72;
+
+  /// How much one slider step changes the size, in dp.
+  static const int sizeStepDp = 4;
+
+  /// The slider's number of steps between [minSizeDp] and [maxSizeDp].
+  static const int sizeDivisions = (maxSizeDp - minSizeDp) ~/ sizeStepDp;
+
   /// Whether to treat this as Android (tests); null asks the platform.
   @visibleForTesting
   static bool? debugAndroid;
@@ -39,10 +54,15 @@ abstract final class FloatingMascot {
   static Future<bool> requestOverlayPermission() async =>
       await _invoke<bool>('requestOverlayPermission') ?? false;
 
-  /// Shows the mascot with [style], or updates one already showing; false
-  /// without the overlay permission or when the start is refused.
-  static Future<bool> start(String style) async =>
-      await _invoke<bool>('start', {'style': normalizeStyle(style)}) ?? false;
+  /// Shows the mascot with [style] and [sizeDp], or updates one already
+  /// showing; false without the overlay permission or when the start is
+  /// refused.
+  static Future<bool> start(String style, {int? sizeDp}) async =>
+      await _invoke<bool>('start', {
+        'style': normalizeStyle(style),
+        if (sizeDp != null) 'size': normalizeSize(sizeDp),
+      }) ??
+      false;
 
   /// Hides the mascot.
   static Future<void> stop() => _invoke<void>('stop');
@@ -50,6 +70,11 @@ abstract final class FloatingMascot {
   /// Changes the style of the mascot that is showing.
   static Future<void> updateStyle(String style) =>
       _invoke<void>('updateStyle', {'style': normalizeStyle(style)});
+
+  /// Changes the size (dp, [minSizeDp]..[maxSizeDp]) of the mascot that is
+  /// showing.
+  static Future<void> updateSize(int sizeDp) =>
+      _invoke<void>('updateSize', {'size': normalizeSize(sizeDp)});
 
   /// Whether the mascot is showing now.
   static Future<bool> isRunning() async => await _invoke<bool>('isRunning') ?? false;
@@ -59,6 +84,9 @@ abstract final class FloatingMascot {
     if (value == stylePink || value == styleCat || value == styleCycle) return value!;
     return styleCycle;
   }
+
+  /// [value] clamped to [minSizeDp]..[maxSizeDp], or [defaultSizeDp] when null.
+  static int normalizeSize(int? value) => (value ?? defaultSizeDp).clamp(minSizeDp, maxSizeDp);
 
   /// Brings the mascot in line with [settings]: hidden when the switch is
   /// off, shown (or brought to the chosen style) when it is on and the
@@ -70,7 +98,10 @@ abstract final class FloatingMascot {
       return;
     }
     if (!await canDrawOverlays()) return;
-    await start(settings.get(Settings.floatingMascotStyle));
+    await start(
+      settings.get(Settings.floatingMascotStyle),
+      sizeDp: settings.get(Settings.floatingMascotSize),
+    );
   }
 
   /// Follows the settings from start and on every return to the app (a

@@ -1003,6 +1003,8 @@
     "floating_mascot_desc": "ลอยเหนือแอปอื่น · ลากเพื่อเกาะขอบ · แตะเพื่อเปิด SwipeFlow · แตะสองครั้งเพื่อสลับ",
     "floating_mascot_permission_message": "มาสคอตลอยต้องมีสิทธิ์ \"แสดงทับแอปอื่น\" เพื่อลอยเหนือแอปอื่น เปิดในตั้งค่าระบบแล้วกลับมาที่ SwipeFlow ระบบจะเปิดให้อัตโนมัติ",
     "floating_mascot_permission_title": "ต้องมีสิทธิ์แสดงทับแอปอื่น",
+    "floating_mascot_size": "ขนาดมาสคอต",
+    "floating_mascot_size_desc": "ลากแถบเลื่อนเพื่อปรับขนาดมาสคอตลอย (48–120)",
     "floating_mascot_start_failed": "เริ่มมาสคอตไม่สำเร็จ โปรดตรวจสอบสิทธิ์แสดงทับแอปอื่นแล้วลองอีกครั้ง",
     "floating_mascot_style": "สไตล์มาสคอต",
     "floating_mascot_style_cat": "แมวหูฟังแก้ว",

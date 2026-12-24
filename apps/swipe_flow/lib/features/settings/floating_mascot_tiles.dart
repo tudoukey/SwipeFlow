@@ -13,7 +13,8 @@ import 'package:swipe_flow/shared/permission_prompts.dart';
 
 // "桌面动态挂件" (6.2.1+6037): the system-wide floating mascot on Android — its
 // switch (asking for the overlay permission first when there is none, the
-// system page then back to the app) and the style chips under it.
+// system page then back to the app), the style chips under it and, since
+// 6.2.1+6038, the size slider under the chips.
 
 /// The switch of the floating mascot: on needs "显示在其他应用的上层"; the
 /// system page opens with a short explanation and the mascot turns on when
@@ -69,7 +70,10 @@ class _FloatingMascotTileState extends ConsumerState<FloatingMascotTile> {
     }
     // On before starting: the app's return to the front syncs the same setting.
     writeSetting(ref, Settings.floatingMascotEnabled, true);
-    final started = await FloatingMascot.start(settings.get(Settings.floatingMascotStyle));
+    final started = await FloatingMascot.start(
+      settings.get(Settings.floatingMascotStyle),
+      sizeDp: settings.get(Settings.floatingMascotSize),
+    );
     if (!started) writeSetting(ref, Settings.floatingMascotEnabled, false);
     if (!mounted) return;
     setState(() {
@@ -143,6 +147,58 @@ class FloatingMascotStyleTile extends ConsumerWidget {
               : null,
         ),
       ),
+    );
+  }
+}
+
+/// The mascot size under the style chips (6.2.1+6038): a slider from 48 to
+/// 120 dp in 4 dp steps (72 dp by default), greyed out while the switch is
+/// off. Dragging resizes the mascot that is showing right away; letting go
+/// saves the size.
+class FloatingMascotSizeTile extends ConsumerStatefulWidget {
+  /// Creates the row.
+  const new({required this.entry, super.key});
+
+  /// The entry drawn.
+  final SettingsEntry entry;
+
+  @override
+  ConsumerState<FloatingMascotSizeTile> createState() => _FloatingMascotSizeTileState();
+}
+
+class _FloatingMascotSizeTileState extends ConsumerState<FloatingMascotSizeTile> {
+  int? _dragging;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = watchSetting(ref, Settings.floatingMascotEnabled);
+    final saved = FloatingMascot.normalizeSize(watchSetting(ref, Settings.floatingMascotSize));
+    final current = _dragging ?? saved;
+    final reason = i18n('settings_needs_on', args: {'name': i18n('floating_mascot')});
+    return SettingsSliderRow(
+      key: widget.entry.rowKey,
+      icon: AppIcons.settingsWindowSize,
+      title: widget.entry.titleText,
+      subtitle: widget.entry.descriptionText,
+      enabled: enabled,
+      disabledReason: reason,
+      value: current.toDouble(),
+      min: FloatingMascot.minSizeDp.toDouble(),
+      max: FloatingMascot.maxSizeDp.toDouble(),
+      divisions: FloatingMascot.sizeDivisions,
+      label: '$current dp',
+      onChanged: (raw) {
+        final size = raw.round();
+        if (size == current) return;
+        setState(() => _dragging = size);
+        unawaited(FloatingMascot.updateSize(size));
+      },
+      onChangeEnd: (raw) {
+        final size = raw.round();
+        setState(() => _dragging = null);
+        writeSetting(ref, Settings.floatingMascotSize, size);
+        unawaited(FloatingMascot.updateSize(size));
+      },
     );
   }
 }

@@ -684,8 +684,8 @@ class FloatingMascotService : Service() {
         private const val NOTIFICATION_ID = 20261224
 
         private const val DEFAULT_SIZE_DP = 72f
-        private const val MIN_SIZE_DP = 36f
-        private const val MAX_SIZE_DP = 144f
+        private const val MIN_SIZE_DP = 48f
+        private const val MAX_SIZE_DP = 120f
         private const val BOUNDS_PAD_DP = 8f
 
         private const val BREATH_DURATION_MS = 2600L
@@ -734,6 +734,18 @@ class FloatingMascotService : Service() {
                 true
             } catch (_: Exception) {
                 false
+            }
+        }
+
+        /** Changes the size of the running mascot (a no-op when it is not showing). */
+        fun updateSize(context: Context, sizeDp: Float) {
+            if (instance == null) return
+            val intent = Intent(context, FloatingMascotService::class.java)
+                .setAction(ACTION_UPDATE)
+                .putExtra(EXTRA_SIZE, sizeDp.coerceIn(MIN_SIZE_DP, MAX_SIZE_DP))
+            try {
+                context.startService(intent)
+            } catch (_: Exception) {
             }
         }
 

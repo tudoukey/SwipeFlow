@@ -1002,6 +1002,8 @@
     "floating_mascot_desc": "可浮在其他软件上，拖动贴边 · 点击回刷流 · 双击换一只",
     "floating_mascot_permission_message": "桌面动态挂件需要「显示在其他应用的上层」权限才能浮在其他软件上。去系统设置里打开后回到刷流，会自动开启。",
     "floating_mascot_permission_title": "需要悬浮窗权限",
+    "floating_mascot_size": "挂件大小",
+    "floating_mascot_size_desc": "拖动滑块调节悬浮挂件的大小（48–120）",
     "floating_mascot_start_failed": "挂件启动失败，请确认悬浮窗权限后再试",
     "floating_mascot_style": "挂件样式",
     "floating_mascot_style_cat": "玻璃耳机小猫",

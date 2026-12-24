@@ -145,6 +145,9 @@ abstract final class Settings {
   /// Which mascot the floating overlay shows (`pink`, `cat` or `cycle`).
   static const StringSetting floatingMascotStyle = _AppSettings.floatingMascotStyle;
 
+  /// Size of the floating overlay in dp (48..120, default 72).
+  static const IntSetting floatingMascotSize = _AppSettings.floatingMascotSize;
+
   // ---- favorite (favorite_room_controller.dart:16-24) ----
   /// Platforms shown on the home tabs, in order.
   static const StringListSetting hotAreasList = _AppSettings.hotAreasList;
