@@ -73,11 +73,20 @@ class TvBoxPySpider(
     private fun readable(e: PyException): String {
         val raw = (e.message ?: e.javaClass.simpleName).trim()
         val lastLine = raw.lineSequence().lastOrNull { it.isNotBlank() } ?: raw
+        val missing = Regex("""No module named ['"]?([\w.\-]+)['"]?""")
+            .find(raw)?.groupValues?.getOrNull(1)
         return when {
-            lastLine.contains("ModuleNotFoundError") || lastLine.contains("ImportError") ->
-                "脚本用到了本机没有的 Python 库（${lastLine.take(200)}），可能与本机不兼容，请换一个站点或配置"
-            lastLine.contains("SyntaxError") ->
+            raw.contains("ModuleNotFoundError") || raw.contains("ImportError") ->
+                if (!missing.isNullOrEmpty()) {
+                    "缺少 Python 模块「$missing」，本机没有这个库，请换一个站点或配置（${lastLine.take(160)}）"
+                } else {
+                    "脚本用到了本机没有的 Python 库（${lastLine.take(200)}），可能与本机不兼容，请换一个站点或配置"
+                }
+            raw.contains("SyntaxError") || raw.contains("IndentationError") ->
                 "脚本语法与本机 Python 不兼容（${lastLine.take(200)}），请换一个站点或配置"
+            raw.contains("Timeout") || raw.contains("timed out") ||
+                raw.contains("ConnectionError") || raw.contains("Connection refused") ->
+                "脚本网络请求超时或连接失败（${lastLine.take(200)}），请检查网络或换一个站点"
             else -> lastLine.take(300)
         }
     }
@@ -98,39 +107,64 @@ class TvBoxPySpider(
                 runCatching { file.writeBytes(bytes) }
                 return bytes.toString(Charsets.UTF_8)
             }
+            throw IllegalStateException("PY 脚本下载内容为空（$url）")
         } catch (e: Throwable) {
             if (!file.isFile || file.length() == 0L) {
                 throw IllegalStateException(
-                    "PY 脚本下载失败，请检查配置地址后重试（${e.message ?: e.javaClass.simpleName}）", e,
+                    "PY 脚本下载失败，请检查配置地址和网络后重试（${downloadReason(e)}）", e,
                 )
             }
             log("PY 脚本下载失败，使用缓存", e)
         }
-        return file.readText()
+        return try {
+            file.readText()
+        } catch (e: Throwable) {
+            throw IllegalStateException(
+                "PY 脚本下载失败且本地缓存无法读取，请检查网络后重试（${downloadReason(e)}）", e,
+            )
+        }
+    }
+
+    private fun downloadReason(e: Throwable): String {
+        val message = (e.message ?: e.javaClass.simpleName).trim()
+        return when {
+            e is java.net.SocketTimeoutException || message.contains("timed out", ignoreCase = true) ->
+                "连接或读取超时：${message.take(160)}"
+            e is java.net.UnknownHostException -> "域名解析失败：${message.take(160)}"
+            e is java.net.ConnectException -> "无法连接到服务器：${message.take(160)}"
+            else -> message.take(200)
+        }
     }
 
     private fun download(startUrl: String): ByteArray {
         var url = startUrl
         repeat(6) {
             val connection = URL(url).openConnection() as java.net.HttpURLConnection
-            connection.connectTimeout = 15000
-            connection.readTimeout = 30000
-            connection.setRequestProperty("User-Agent", UA)
-            connection.instanceFollowRedirects = false
-            val code = connection.responseCode
-            if (code in 300..399) {
-                val location = connection.getHeaderField("Location")
-                    ?: throw IllegalStateException("PY 脚本下载跳转失败（HTTP $code）")
-                url = URL(URL(url), location).toString()
+            try {
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 30_000
+                connection.instanceFollowRedirects = false
+                connection.setRequestProperty("User-Agent", UA)
+                connection.setRequestProperty("Accept", "*/*")
+                connection.setRequestProperty("Connection", "close")
+                val code = connection.responseCode
+                if (code in 300..399) {
+                    val location = connection.getHeaderField("Location")
+                        ?: throw IllegalStateException("PY 脚本下载跳转失败（HTTP $code，缺少 Location）")
+                    url = URL(URL(url), location).toString()
+                    return@repeat
+                }
+                if (code !in 200..299) {
+                    val reason = connection.responseMessage?.takeIf { it.isNotBlank() } ?: ""
+                    val suffix = if (reason.isNotEmpty()) " $reason" else ""
+                    throw IllegalStateException("PY 脚本下载失败（HTTP $code$suffix，地址：$url）")
+                }
+                return connection.inputStream.use { it.readBytes() }
+            } finally {
                 connection.disconnect()
-                return@repeat
             }
-            if (code !in 200..299) {
-                throw IllegalStateException("PY 脚本下载失败（HTTP $code）")
-            }
-            return connection.inputStream.use { it.readBytes() }
         }
-        throw IllegalStateException("PY 脚本下载跳转次数过多")
+        throw IllegalStateException("PY 脚本下载跳转次数过多，请检查配置地址（$startUrl）")
     }
 
     private fun md5(text: String): String =

@@ -1333,8 +1333,10 @@ final class TvBoxClient {
   /// does not pin placeholders for the whole session.
   final _doubanCache = <String, ({({String pic, String score})? hit, DateTime at})>{};
 
-  /// Cover URL probe results (true = loads), cached per URL.
-  final _coverProbeCache = <String, bool>{};
+  /// Cover URL probe results (true = loads). Successes stay cached;
+  /// failures expire after 2 minutes so one timeout or network blip is
+  /// retried instead of pinning a dead cover for the whole session.
+  final _coverProbeCache = <String, ({bool loads, DateTime at})>{};
 
   /// Recent poster-fill diagnostics, newest last (for the log page).
   final List<String> posterDiagnostics = [];
@@ -1345,6 +1347,198 @@ final class TvBoxClient {
     // Visible in logcat / flutter logs for on-device diagnosis.
     // ignore: avoid_print
     print('[tvbox-poster] $message');
+  }
+
+  // Title-cleaning patterns for poster lookup. Noise is only stripped at
+  // the end of the title behind a separator or as an explicit
+  // quality/language/edition marker, so real title words survive.
+  static final _posterBracketRe = RegExp(r'[【\[（(].*?[】\]）)]');
+  static const _posterNoiseCore =
+      r'(?:4k|8k|2160p|1440p|1080p|1080i|720p|480p|uhd|fhd|hd|bd|tc|ts|cam|web[- ]?dl|webrip|bluray|hdtv|hdr10?|dv|sdr'
+      r'|hd版|bd版|4k版|高清版|超清版|中字版|双字版'
+      r'|国语|粤语|国语版|粤语版|国粤双语|国粤语|中字|中文字幕|双语|双语中字|中英双字|中英字幕|英文字幕|字幕|双字'
+      r'|未删减|未删减版|未删减完整版|抢先版|修复版|珍藏版|导演剪辑版|加长版|完整版|正片|超清|高清|蓝光'
+      r'|完结|已完结|全集|全\d+集|更新至\s*(?:第?\s*)?\d+\s*[集期]?|第\s*\d+\s*[集期])';
+  static final _posterDelimitedNoiseRe = RegExp(
+    r'[\s\-_·/|]+' + _posterNoiseCore + r'\s*$',
+    caseSensitive: false,
+  );
+  // Attached suffixes skip ambiguous short Latin tags (hd/bd/tc/ts/dv/sdr)
+  // so English titles such as "Cats" keep their letters.
+  static const _posterAttachedNoiseCore =
+      r'(?:4k|8k|2160p|1440p|1080p|1080i|720p|480p|uhd|fhd|web[- ]?dl|webrip|bluray|hdtv|hdr10?'
+      r'|hd版|bd版|4k版|高清版|超清版|中字版|双字版'
+      r'|国语|粤语|国语版|粤语版|国粤双语|国粤语|中字|中文字幕|双语|双语中字|中英双字|中英字幕|英文字幕|字幕|双字'
+      r'|未删减|未删减版|未删减完整版|抢先版|修复版|珍藏版|导演剪辑版|加长版|完整版|正片|超清|高清|蓝光'
+      r'|完结|已完结|全集|全\d+集|更新至\s*(?:第?\s*)?\d+\s*[集期]?|第\s*\d+\s*[集期])';
+  static final _posterAttachedNoiseRe = RegExp(
+    r'^(.*?\S)' + _posterAttachedNoiseCore + r'\s*$',
+    caseSensitive: false,
+  );
+  // Short Latin tags like 片名HD stay safe to strip only right after CJK text.
+  static final _posterAttachedLatinNoiseRe = RegExp(
+    r'^(.*?[\u4e00-\u9fff])(?:hd|bd|tc|ts|cam|dvd|web|hdtv)\s*$',
+    caseSensitive: false,
+  );
+  static final _posterTrailingDelimiterRe = RegExp(r'[\s\-_·/|]+$');
+  static final _posterSeasonCnRe = RegExp(r'\s*第\s*[0-9一二三四五六七八九十百零两]+\s*[季部]\s*$');
+  static final _posterSeasonEnRe = RegExp(
+    r'(?:^|[\s\-_:：·])(?:season\s*\d+|s\d{1,2})\s*$',
+    caseSensitive: false,
+  );
+  static final _posterSeasonAttachedRe = RegExp(r'^(.*[\u4e00-\u9fff])s\d{1,2}\s*$', caseSensitive: false);
+  static final _posterSubtitleRe = RegExp(r'^(.+?)\s*(?::|：|\s-\s|—|－)\s*.+$');
+
+  /// Cleans a release title for poster lookup: bracket tags plus common
+  /// site/quality/language/episode suffixes, without eating real title words.
+  String _cleanPosterTitle(String rawTitle) {
+    var title = rawTitle
+        .replaceAll(_posterBracketRe, '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (title.isEmpty) return '';
+    for (var round = 0; round < 12; round++) {
+      final before = title;
+      var changed = false;
+      final delimited = title.replaceFirst(_posterDelimitedNoiseRe, '').trim();
+      if (delimited.isNotEmpty && delimited != title) {
+        title = delimited;
+        changed = true;
+      }
+      if (changed) {
+        // Re-run only the separator pass next round so an attached marker
+        // inside a just-stripped token (中文字幕) is not half-eaten.
+        title = title.replaceAll(_posterTrailingDelimiterRe, '').replaceAll(RegExp(r'\s+'), ' ').trim();
+        if (title.isEmpty) return before;
+        continue;
+      }
+      final attached = title.replaceFirstMapped(
+        _posterAttachedNoiseRe,
+        (match) => (match.group(1) ?? title).trim(),
+      );
+      if (attached.isNotEmpty && attached != title) {
+        title = attached;
+        changed = true;
+      }
+      final latin = title.replaceFirstMapped(
+        _posterAttachedLatinNoiseRe,
+        (match) => (match.group(1) ?? title).trim(),
+      );
+      if (latin.isNotEmpty && latin != title) {
+        title = latin;
+        changed = true;
+      }
+      if (changed) {
+        title = title.replaceAll(_posterTrailingDelimiterRe, '').replaceAll(RegExp(r'\s+'), ' ').trim();
+      }
+      if (title.isEmpty) return before;
+      if (title == before) break;
+    }
+    return title;
+  }
+
+  String _stripPosterSeasonSuffix(String title) {
+    var value = title.trim();
+    if (_posterSeasonCnRe.hasMatch(value)) {
+      final next = value.replaceFirst(_posterSeasonCnRe, '').trim();
+      if (next.isNotEmpty) value = next;
+    }
+    if (_posterSeasonEnRe.hasMatch(value)) {
+      final next = value.replaceFirst(_posterSeasonEnRe, '').trim();
+      if (next.isNotEmpty) value = next;
+    }
+    final attached = _posterSeasonAttachedRe.firstMatch(value);
+    if (attached != null) {
+      final next = (attached.group(1) ?? '').trim();
+      if (next.isNotEmpty) value = next;
+    }
+    return value;
+  }
+
+  String _posterMainTitle(String title) {
+    final value = title.trim();
+    final match = _posterSubtitleRe.firstMatch(value);
+    if (match == null) return value;
+    final head = (match.group(1) ?? '').trim();
+    return head.isEmpty ? value : head;
+  }
+
+  /// Candidate title ladder for poster lookup: the cleaned title, then up
+  /// to two shorter fallbacks (season suffix dropped, main title before a
+  /// subtitle separator). The existing cache keeps these cheap.
+  List<String> _posterTitleCandidates(String cleaned) {
+    final out = <String>[];
+    void add(String value) {
+      final next = value.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (next.isNotEmpty && !out.contains(next)) out.add(next);
+    }
+
+    add(cleaned);
+    final withoutSeason = _stripPosterSeasonSuffix(cleaned);
+    add(withoutSeason);
+    add(_posterMainTitle(cleaned));
+    add(_posterMainTitle(withoutSeason));
+    return out.take(3).toList();
+  }
+
+  /// Valid 4-digit release year (1900–2100) from a vod year field.
+  String _validYear(String raw) {
+    final match = RegExp(r'(?:19|20)\d{2}').firstMatch(raw.trim());
+    if (match == null) return '';
+    final year = int.tryParse(match.group(0)!) ?? 0;
+    return year >= 1900 && year <= 2100 ? match.group(0)! : '';
+  }
+
+  /// Picks the best search hit: an exact title beats everything, and among
+  /// equal title matches a matching release year wins; then the first hit.
+  Map<String, Object?>? _pickPosterEntry(
+    List<Map<String, Object?>> entries, {
+    required String title,
+    required String year,
+    required String Function(Map<String, Object?>) nameOf,
+    required String Function(Map<String, Object?>) yearOf,
+  }) {
+    if (entries.isEmpty) return null;
+    final wanted = title.trim().toLowerCase();
+    var best = entries.first;
+    var bestScore = -1;
+    for (final entry in entries) {
+      var score = 0;
+      final name = nameOf(entry).trim().toLowerCase();
+      if (name.isNotEmpty && wanted.isNotEmpty) {
+        if (name == wanted) {
+          score += 16;
+        } else if (name.contains(wanted) || wanted.contains(name)) {
+          score += 2;
+        }
+      }
+      if (year.isNotEmpty) {
+        final entryYear = _validYear(yearOf(entry));
+        if (entryYear.isNotEmpty && entryYear == year) score += 8;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = entry;
+      }
+      if (bestScore >= 24) break;
+    }
+    return best;
+  }
+
+  /// Referer for poster CDNs that reject hotlinking; empty when unknown.
+  String _posterRefererFor(String url) {
+    final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+    if (host.isEmpty) return '';
+    if (host.contains('doubanio.com') || host.contains('douban.com')) return 'https://movie.douban.com/';
+    if (host.contains('maoyan.com') || host.contains('meituan.net')) return 'https://m.maoyan.com/';
+    if (host.contains('hdslb.com') || host.contains('bilibili.com')) return 'https://www.bilibili.com/';
+    if (host.contains('bgm.tv')) return 'https://bgm.tv/';
+    return '';
+  }
+
+  Map<String, String> _posterCoverHeaders(String url) {
+    final referer = _posterRefererFor(url);
+    return referer.isEmpty ? const {} : {'Referer': referer};
   }
 
   /// Fills empty or unloadable covers (and missing scores) by title,
@@ -1367,7 +1561,7 @@ final class TvBoxClient {
         final index = candidates[next++];
         final vod = out[index];
         if (vod.coverUrl.isNotEmpty && await _coverLoads(vod)) continue;
-        final hit = await _doubanLookup(vod.title);
+        final hit = await _doubanLookup(vod.title, year: vod.year);
         if (hit == null || hit.pic.isEmpty) continue;
         out[index] = TvBoxVod(
           siteKey: vod.siteKey,
@@ -1375,7 +1569,7 @@ final class TvBoxClient {
           id: vod.id,
           title: vod.title,
           coverUrl: hit.pic,
-          coverHeaders: hit.pic.contains('doubanio.com') ? const {'Referer': 'https://movie.douban.com/'} : const {},
+          coverHeaders: _posterCoverHeaders(hit.pic),
           remarks: vod.remarks,
           typeName: vod.typeName,
           year: vod.year,
@@ -1400,7 +1594,10 @@ final class TvBoxClient {
   /// Douban fill. 405/501 mean the CDN refuses HEAD, not the image.
   Future<bool> _coverLoads(TvBoxVod vod) async {
     final cached = _coverProbeCache[vod.coverUrl];
-    if (cached != null) return cached;
+    if (cached != null &&
+        (cached.loads || DateTime.now().difference(cached.at) < const Duration(minutes: 2))) {
+      return cached.loads;
+    }
     // Douban CDN covers are normalized + referer-pinned at parse
     // time; probing them only burns the enrich budget (HEAD is
     // refused there while GET works).
@@ -1413,6 +1610,7 @@ final class TvBoxClient {
       } else {
         final fetched = await _transport('HEAD', uri, {
           'User-Agent': tvBoxBrowserUserAgent,
+          ..._posterCoverHeaders(vod.coverUrl),
           ...vod.coverHeaders,
         }, null).timeout(const Duration(seconds: 3));
         loads = fetched.status < 400 || fetched.status == 405 || fetched.status == 501;
@@ -1422,18 +1620,24 @@ final class TvBoxClient {
       loads = false;
       _posterLog('cover probe failed ${vod.coverUrl}: $e');
     }
-    _coverProbeCache[vod.coverUrl] = loads;
+    _coverProbeCache[vod.coverUrl] = (loads: loads, at: DateTime.now());
     return loads;
   }
 
   final _posterInflight = <String, Future<({String pic, String score})?>>{};
 
-  Future<({String pic, String score})?> _doubanLookup(String title) {
-    final cleaned = title
-        .replaceAll(RegExp(r'[【\[（(].*?[】\]）)]'), '')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    if (cleaned.isEmpty) return Future.value(null);
+  Future<({String pic, String score})?> _doubanLookup(String title, {String year = ''}) async {
+    final cleaned = _cleanPosterTitle(title);
+    if (cleaned.isEmpty) return null;
+    final targetYear = _validYear(year);
+    for (final candidate in _posterTitleCandidates(cleaned)) {
+      final hit = await _posterLookupCandidate(candidate, year: targetYear);
+      if (hit != null && hit.pic.isNotEmpty) return hit;
+    }
+    return null;
+  }
+
+  Future<({String pic, String score})?> _posterLookupCandidate(String cleaned, {String year = ''}) {
     final cached = _doubanCache[cleaned];
     if (cached != null &&
         (cached.hit != null || DateTime.now().difference(cached.at) < const Duration(minutes: 2))) {
@@ -1443,8 +1647,8 @@ final class TvBoxClient {
     // lookup shared, not a burst that trips Douban rate limits.
     return _posterInflight.putIfAbsent(cleaned, () async {
       try {
-        final hit = await _posterRace(cleaned);
-        _posterLog('poster "$cleaned" -> ${hit == null ? 'no match' : hit.pic}');
+        final hit = await _posterRace(cleaned, year: year);
+        _posterLog('poster "$cleaned"${year.isEmpty ? '' : ' ($year)'} -> ${hit == null ? 'no match' : hit.pic}');
         _doubanCache[cleaned] = (hit: hit, at: DateTime.now());
         return hit;
       } finally {
@@ -1456,20 +1660,20 @@ final class TvBoxClient {
   /// TMDB when the user saved a key, then Douban rexxar and Maoyan in
   /// parallel, then the keyless fallbacks (Bangumi, TVmaze and Douban
   /// suggest). First real hit wins.
-  Future<({String pic, String score})?> _posterRace(String cleaned) async {
-    final tmdb = await _tmdbLookup(cleaned);
+  Future<({String pic, String score})?> _posterRace(String cleaned, {String year = ''}) async {
+    final tmdb = await _tmdbLookup(cleaned, year: year);
     if (tmdb != null && tmdb.pic.isNotEmpty) return tmdb;
     final primary = await Future.wait([
-      _doubanRexxar(cleaned),
-      _maoyanLookup(cleaned),
+      _doubanRexxar(cleaned, year: year),
+      _maoyanLookup(cleaned, year: year),
     ]);
     for (final hit in primary) {
       if (hit != null && hit.pic.isNotEmpty) return hit;
     }
     final fallback = await Future.wait([
-      _doubanSuggest(cleaned),
-      _bangumiLookup(cleaned),
-      _tvmazeLookup(cleaned),
+      _doubanSuggest(cleaned, year: year),
+      _bangumiLookup(cleaned, year: year),
+      _tvmazeLookup(cleaned, year: year),
     ]);
     for (final hit in fallback) {
       if (hit != null && hit.pic.isNotEmpty) return hit;
@@ -1479,7 +1683,7 @@ final class TvBoxClient {
 
   /// Optional TMDB lookup (v3 `api_key` query parameter or v4 Bearer
   /// token). Never sends a request when no key is configured.
-  Future<({String pic, String score})?> _tmdbLookup(String cleaned) async {
+  Future<({String pic, String score})?> _tmdbLookup(String cleaned, {String year = ''}) async {
     final key = _tmdbApiKey?.call().trim() ?? '';
     if (key.isEmpty) return null;
     try {
@@ -1500,20 +1704,22 @@ final class TvBoxClient {
         return null;
       }
       final root = flexMap(_tryDecodeJson(fetched.body));
-      Map<String, Object?>? best;
+      final entries = <Map<String, Object?>>[];
       for (final raw in flexList(root?['results'])) {
         final entry = flexMap(raw);
         if (entry == null) continue;
         final mediaType = flexStr(entry['media_type']).toLowerCase();
         if (mediaType.isNotEmpty && mediaType != 'movie' && mediaType != 'tv') continue;
         if (flexStr(entry['poster_path']).isEmpty) continue;
-        best ??= entry;
-        final name = firstNonEmpty([flexStr(entry['title']), flexStr(entry['name'])]);
-        if (name == cleaned) {
-          best = entry;
-          break;
-        }
+        entries.add(entry);
       }
+      final best = _pickPosterEntry(
+        entries,
+        title: cleaned,
+        year: year,
+        nameOf: (entry) => firstNonEmpty([flexStr(entry['title']), flexStr(entry['name'])]),
+        yearOf: (entry) => firstNonEmpty([flexStr(entry['release_date']), flexStr(entry['first_air_date'])]),
+      );
       if (best == null) return null;
       final poster = flexStr(best['poster_path']);
       final average = best['vote_average'];
@@ -1532,15 +1738,15 @@ final class TvBoxClient {
   /// `items[].target`, and some builds nest the list under
   /// `subjects.items`. Books, music and doulist cards from weixin are
   /// skipped since only movie/tv subjects carry usable posters.
-  Future<({String pic, String score})?> _doubanRexxar(String cleaned) async {
+  Future<({String pic, String score})?> _doubanRexxar(String cleaned, {String year = ''}) async {
     for (final path in const ['/rexxar/api/v2/search/weixin', '/rexxar/api/v2/search/movie']) {
-      final hit = await _doubanRexxarAt(path, cleaned);
+      final hit = await _doubanRexxarAt(path, cleaned, year: year);
       if (hit != null) return hit;
     }
     return null;
   }
 
-  Future<({String pic, String score})?> _doubanRexxarAt(String path, String cleaned) async {
+  Future<({String pic, String score})?> _doubanRexxarAt(String path, String cleaned, {String year = ''}) async {
     try {
       final uri = Uri.https('m.douban.com', path, {
         'q': cleaned,
@@ -1562,7 +1768,7 @@ final class TvBoxClient {
         ...flexList(root?['items']),
         ...flexList(flexMap(root?['subjects'])?['items']),
       ];
-      Map<String, Object?>? best;
+      final targets = <Map<String, Object?>>[];
       for (final raw in items) {
         final item = flexMap(raw);
         final target = flexMap(item?['target']);
@@ -1571,12 +1777,15 @@ final class TvBoxClient {
         if (type.isNotEmpty && type != 'movie' && type != 'tv') continue;
         final cover = flexStr(target['cover_url']);
         if (cover.isEmpty || cover.contains('movie_normal.png')) continue;
-        best ??= target;
-        if (flexStr(target['title']) == cleaned) {
-          best = target;
-          break;
-        }
+        targets.add(target);
       }
+      final best = _pickPosterEntry(
+        targets,
+        title: cleaned,
+        year: year,
+        nameOf: (target) => flexStr(target['title']),
+        yearOf: (target) => firstNonEmpty([flexStr(target['year']), flexStr(target['release_date'])]),
+      );
       if (best == null) return null;
       final rating = flexMap(best['rating']);
       final value = rating?['value'];
@@ -1592,7 +1801,7 @@ final class TvBoxClient {
 
   /// Keyless anime / Asian drama poster source (Bangumi); its search API
   /// asks for a descriptive User-Agent.
-  Future<({String pic, String score})?> _bangumiLookup(String cleaned) async {
+  Future<({String pic, String score})?> _bangumiLookup(String cleaned, {String year = ''}) async {
     try {
       final uri = Uri.parse(
         'https://api.bgm.tv/search/subject/${Uri.encodeComponent(cleaned)}?responseGroup=large&max_results=5',
@@ -1606,7 +1815,7 @@ final class TvBoxClient {
         return null;
       }
       final root = flexMap(_tryDecodeJson(fetched.body));
-      Map<String, Object?>? best;
+      final entries = <Map<String, Object?>>[];
       for (final raw in flexList(root?['list'])) {
         final entry = flexMap(raw);
         if (entry == null) continue;
@@ -1617,12 +1826,15 @@ final class TvBoxClient {
           flexStr(images?['medium']),
         ]);
         if (image.isEmpty) continue;
-        best ??= entry;
-        if (flexStr(entry['name_cn']) == cleaned || flexStr(entry['name']) == cleaned) {
-          best = entry;
-          break;
-        }
+        entries.add(entry);
       }
+      final best = _pickPosterEntry(
+        entries,
+        title: cleaned,
+        year: year,
+        nameOf: (entry) => firstNonEmpty([flexStr(entry['name_cn']), flexStr(entry['name'])]),
+        yearOf: (entry) => firstNonEmpty([flexStr(entry['air_date']), flexStr(entry['date'])]),
+      );
       if (best == null) return null;
       final images = flexMap(best['images']);
       final image = _httpsImageUrl(
@@ -1642,7 +1854,7 @@ final class TvBoxClient {
   }
 
   /// Keyless western series poster source (TVmaze).
-  Future<({String pic, String score})?> _tvmazeLookup(String cleaned) async {
+  Future<({String pic, String score})?> _tvmazeLookup(String cleaned, {String year = ''}) async {
     try {
       final uri = Uri.https('api.tvmaze.com', '/search/shows', {'q': cleaned});
       final fetched = await _transport('GET', uri, const {
@@ -1653,19 +1865,22 @@ final class TvBoxClient {
         _posterLog('tvmaze HTTP ${fetched.status} for "$cleaned"');
         return null;
       }
-      Map<String, Object?>? best;
+      final shows = <Map<String, Object?>>[];
       for (final raw in flexList(_tryDecodeJson(fetched.body))) {
         final show = flexMap(flexMap(raw)?['show']);
         if (show == null) continue;
         final image = flexMap(show['image']);
         final url = firstNonEmpty([flexStr(image?['medium']), flexStr(image?['original'])]);
         if (url.isEmpty) continue;
-        best ??= show;
-        if (flexStr(show['name']).toLowerCase() == cleaned.toLowerCase()) {
-          best = show;
-          break;
-        }
+        shows.add(show);
       }
+      final best = _pickPosterEntry(
+        shows,
+        title: cleaned,
+        year: year,
+        nameOf: (show) => flexStr(show['name']),
+        yearOf: (show) => firstNonEmpty([flexStr(show['premiered']), flexStr(show['ended'])]),
+      );
       if (best == null) return null;
       final image = flexMap(best['image']);
       final pic = _httpsImageUrl(
@@ -1691,7 +1906,7 @@ final class TvBoxClient {
     return value;
   }
 
-  Future<({String pic, String score})?> _doubanSuggest(String cleaned) async {
+  Future<({String pic, String score})?> _doubanSuggest(String cleaned, {String year = ''}) async {
     try {
       final uri = Uri.https('movie.douban.com', '/j/subject_suggest', {'q': cleaned});
       final fetched = await _transport('GET', uri, const {
@@ -1703,16 +1918,19 @@ final class TvBoxClient {
         return null;
       }
       final list = flexList(_tryDecodeJson(fetched.body));
-      Map<String, Object?>? best;
+      final entries = <Map<String, Object?>>[];
       for (final raw in list) {
         final entry = flexMap(raw);
         if (entry == null || flexStr(entry['img']).isEmpty) continue;
-        best ??= entry;
-        if (flexStr(entry['title']) == cleaned) {
-          best = entry;
-          break;
-        }
+        entries.add(entry);
       }
+      final best = _pickPosterEntry(
+        entries,
+        title: cleaned,
+        year: year,
+        nameOf: (entry) => flexStr(entry['title']),
+        yearOf: (entry) => flexStr(entry['year']),
+      );
       if (best == null) return null;
       return (
         pic: _doubanCoverUrl(flexStr(best['img'])),
@@ -1727,7 +1945,7 @@ final class TvBoxClient {
 
   /// Second poster source: Maoyan search (no key, verified
   /// 2026-12-17). Exact title match preferred.
-  Future<({String pic, String score})?> _maoyanLookup(String cleaned) async {
+  Future<({String pic, String score})?> _maoyanLookup(String cleaned, {String year = ''}) async {
     try {
       final uri = Uri.https('m.maoyan.com', '/ajax/search', {
         'kw': cleaned,
@@ -1745,16 +1963,19 @@ final class TvBoxClient {
         return null;
       }
       final root = flexMap(_tryDecodeJson(fetched.body));
-      Map<String, Object?>? best;
+      final entries = <Map<String, Object?>>[];
       for (final raw in flexList(flexMap(root?['movies'])?['list'])) {
         final entry = flexMap(raw);
         if (entry == null || flexStr(entry['img']).isEmpty) continue;
-        best ??= entry;
-        if (flexStr(entry['nm']) == cleaned) {
-          best = entry;
-          break;
-        }
+        entries.add(entry);
       }
+      final best = _pickPosterEntry(
+        entries,
+        title: cleaned,
+        year: year,
+        nameOf: (entry) => flexStr(entry['nm']),
+        yearOf: (entry) => firstNonEmpty([flexStr(entry['rt']), flexStr(entry['pubDate']), flexStr(entry['relDate'])]),
+      );
       if (best == null) return null;
       final sc = best['sc'];
       return (
@@ -2020,9 +2241,9 @@ final class TvBoxClient {
     }
     final host = Uri.tryParse(value)?.host ?? '';
     if (host.contains('doubanio.com')) value = _doubanCoverUrl(value);
-    if (host.contains('doubanio.com') &&
-        !headers.keys.any((k) => k.toLowerCase() == 'referer')) {
-      return (url: value, headers: {...headers, 'Referer': 'https://movie.douban.com/'});
+    if (!headers.keys.any((k) => k.toLowerCase() == 'referer')) {
+      final referer = _posterRefererFor(value);
+      if (referer.isNotEmpty) return (url: value, headers: {...headers, 'Referer': referer});
     }
     return (url: value, headers: headers);
   }

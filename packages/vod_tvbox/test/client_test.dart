@@ -287,6 +287,95 @@ void main() {
     expect(home.items[1].coverUrl, 'https://img9.doubanio.com/view/photo/m_ratio_poster/public/p1234567.jpg');
   });
 
+  test('poster title cleaning, fallback ladder and year preference', () async {
+    final queries = <String>[];
+    final client = TvBoxClient(
+      transport: (method, uri, headers, body) async {
+        if (method == 'HEAD') {
+          return (status: 403, headers: const {}, body: '', finalUri: uri);
+        }
+        if (uri.host == 'm.douban.com') {
+          final q = uri.queryParameters['q'] ?? '';
+          queries.add(q);
+          if (q == '测试片') {
+            return _ok(
+              jsonEncode({
+                'items': [
+                  {
+                    'target': {
+                      'title': '测试片',
+                      'year': '2020',
+                      'cover_url': 'https://qnmob3-sign.doubanio.com/view/photo/large/public/p1111111.jpg',
+                      'rating': {'value': 7.0},
+                    },
+                  },
+                  {
+                    'target': {
+                      'title': '测试片',
+                      'year': '2024',
+                      'cover_url': 'https://qnmob3-sign.doubanio.com/view/photo/large/public/p2222222.jpg',
+                      'rating': {'value': 8.2},
+                    },
+                  },
+                ],
+              }),
+              uri,
+            );
+          }
+          if (q == '星海传奇') {
+            return _ok(
+              jsonEncode({
+                'items': [
+                  {
+                    'target': {
+                      'title': '星海传奇',
+                      'cover_url': 'https://qnmob3-sign.doubanio.com/view/photo/large/public/p3333333.jpg',
+                      'rating': {'value': 8.8},
+                    },
+                  },
+                ],
+              }),
+              uri,
+            );
+          }
+          return _ok(jsonEncode({'items': <Object?>[]}), uri);
+        }
+        if (uri.host == 'cms.example.com') {
+          return _ok(
+            jsonEncode({
+              'class': [
+                {'type_id': '1', 'type_name': '电影'},
+              ],
+              'list': [
+                {'vod_id': '1', 'vod_name': '测试片【4K国语中字】', 'vod_year': '2024', 'vod_pic': ''},
+                {'vod_id': '2', 'vod_name': '星海传奇：终章 第二季', 'vod_pic': ''},
+                {'vod_id': '3', 'vod_name': '猫眼图', 'vod_pic': 'https://p0.meituan.net/movie/poster.jpg'},
+              ],
+            }),
+            uri,
+          );
+        }
+        return (status: 403, headers: const {}, body: '', finalUri: uri);
+      },
+    );
+    final config = await client.parseTextConfig(
+      jsonEncode({
+        'sites': [
+          {'key': 'cms', 'name': 'CMS站', 'type': 1, 'api': 'https://cms.example.com/api.php/provide/vod/'},
+        ],
+      }),
+    );
+    final home = await client.home(config.sites.single);
+    expect(home.items[0].coverUrl, 'https://img9.doubanio.com/view/photo/m_ratio_poster/public/p2222222.jpg');
+    expect(home.items[0].score, '8.2');
+    expect(queries, contains('测试片'));
+    expect(home.items[1].coverUrl, 'https://img9.doubanio.com/view/photo/m_ratio_poster/public/p3333333.jpg');
+    expect(queries, contains('星海传奇：终章 第二季'));
+    expect(queries, contains('星海传奇'));
+    expect(home.items[2].coverUrl, 'https://p0.meituan.net/movie/poster.jpg');
+    expect(home.items[2].coverHeaders['Referer'], 'https://m.maoyan.com/');
+  });
+
   test('douban-list detail falls back to cross-site search', () async {
     final client = TvBoxClient(
       spiderHost: (site, action, args) async => switch (action) {
