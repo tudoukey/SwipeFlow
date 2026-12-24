@@ -907,9 +907,12 @@ final class UpdateDownloadTask extends ChangeNotifier {
     String? version,
   }) => _notifyDownload(method, title: title, percent: percent, detail: detail, path: path, version: version);
 
-  String get _downloadingTitle => version == null
-      ? i18n('downloading_app', args: {'app': name})
-      : i18n('update_downloading_title', args: {'version': version});
+  String get _downloadingTitle {
+    final version = this.version;
+    return version == null
+        ? i18n('downloading_app', args: {'app': name})
+        : i18n('update_downloading_title', args: {'version': version});
+  }
 
   /// The dialog title for the current phase.
   String get titleText {
