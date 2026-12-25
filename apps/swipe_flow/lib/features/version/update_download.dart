@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' show log;
 import 'dart:io';
 
 import 'package:crypto/crypto.dart' as crypto;
@@ -13,6 +14,7 @@ import 'package:path/path.dart' as p;
 import 'package:swipe_flow/app/downloads.dart';
 import 'package:swipe_flow/app/services.dart';
 import 'package:swipe_flow/features/version/download_directory_dialog.dart';
+import 'package:swipe_flow/features/version/update_cleanup.dart';
 import 'package:swipe_flow/i18n/i18n.dart';
 import 'package:swipe_flow/platform/plugins.dart' show pickDownloadDirectory;
 import 'package:swipe_flow/platform/system_access.dart';
@@ -20,6 +22,7 @@ import 'package:swipe_flow/platform/system_permissions.dart';
 import 'package:swipe_flow/routes/app_navigator.dart';
 import 'package:swipe_flow/routes/route_path.dart';
 import 'package:swipe_flow/shared/permission_prompts.dart';
+import 'package:swipe_flow/shared/version/app_version.dart';
 import 'package:swipe_flow/shared/version/update_feed.dart';
 
 /// What the update download uses (replaced in tests): the downloader over
@@ -34,12 +37,14 @@ final class UpdateDownloadTools {
     this.settings,
     this.defaultFolder,
     this.pickFolder,
+    this.legacyFolders,
   });
 
   /// Downloads through the app's HTTP client (app proxy, logging).
   final FileDownloader downloader;
 
-  /// The download folder (cache page setting, else the default).
+  /// Where update packages are saved: the dedicated update folder
+  /// ([defaultUpdateApkDirectory]), created automatically on download.
   final Future<Directory> Function() folder;
 
   /// Whether the fastest mirror is raced for first (off in tests).
@@ -54,6 +59,11 @@ final class UpdateDownloadTools {
 
   /// The system folder picker; null where there is none.
   final Future<String?> Function()? pickFolder;
+
+  /// Older folders where update APKs may already exist (public
+  /// `Download/SwipeFlow`, a custom folder): checked only to reuse a verified
+  /// package and to clean up SwipeFlow installer APKs.
+  final Future<List<Directory>> Function()? legacyFolders;
 }
 
 /// The update download's tools.
@@ -61,17 +71,21 @@ final Provider<UpdateDownloadTools> updateDownloadToolsProvider = Provider((ref)
   final services = ref.watch(appServicesProvider);
   return UpdateDownloadTools(
     downloader: FileDownloader(services.http, site: 'update'),
-    folder: () => resolveDownloadDirectory(services.store.settings, dataRoot: services.dataRoot),
+    folder: () => defaultUpdateApkDirectory(dataRoot: services.dataRoot),
     settings: services.store.settings,
     defaultFolder: () => defaultDownloadDirectory(dataRoot: services.dataRoot),
     pickFolder: pickDownloadDirectory,
+    legacyFolders: () => legacyUpdateApkDirectories(
+      dataRoot: services.dataRoot,
+      customPath: services.store.settings.get(Settings.downloadDirectoryPath),
+    ),
   );
 });
 
 /// Downloads [file] in the app (3.x `downloadAndInstallApk`): on Android an
 /// APK needs "install unknown apps" first (3.x asked before downloading);
-/// without a usable download folder the user picks one
-/// ([showDownloadDirectoryDialog]); then the download dialog: progress,
+/// the dedicated update folder is created automatically (no folder dialog);
+/// then the download dialog: progress,
 /// cancel, resume, then install (Android hands the APK to the system
 /// installer, Windows runs the installer) or open its folder. [sources]
 /// are the mirrors in order ([downloadSources]); the fastest is tried
@@ -198,25 +212,29 @@ Future<void> _download(
       return;
     }
   }
-  if (!context.mounted || !await ensureDownloadDirectory(context, tools) || !context.mounted) return;
-
+  if (!context.mounted) return;
   final Directory folder;
   try {
     folder = await tools.folder();
+    // The dedicated update folder is created on first use: no folder dialog.
+    await folder.create(recursive: true);
   } on Object {
     AppNavigator.toast(i18n('download_directory_permission_hint'));
     return;
   }
   final target = File(p.join(folder.path, name));
   // 2. A finished file from an earlier run (app restarted): reuse it only
-  // when its exact size and SHA-256 match the release.
-  if (await _verifiedExistingFile(target, file)) {
+  // when its exact size and SHA-256 match the release. An older version's
+  // copy in a legacy folder (public Download/SwipeFlow, custom folder) is
+  // reused too; new downloads always go to the dedicated update folder.
+  final verified = await _verifiedExistingFile(target, file) ? target : await _verifiedLegacyFile(tools, name, file);
+  if (verified != null) {
     final reused = UpdateDownloadTask(
       tools: tools,
       file: file,
       sources: sources,
       name: name,
-      target: target,
+      target: verified,
       version: version,
       buildNumber: buildNumber,
       releaseIdentityValid: releaseIdentityValid,
@@ -265,6 +283,67 @@ Future<bool> _verifiedExistingFile(File target, ReleaseFile file) async {
     return digest.toString() == sha;
   } on Object {
     return false;
+  }
+}
+
+/// An already verified copy of [name] in one of the legacy update folders.
+Future<File?> _verifiedLegacyFile(UpdateDownloadTools tools, String name, ReleaseFile file) async {
+  final legacy = tools.legacyFolders;
+  if (legacy == null) return null;
+  List<Directory> directories;
+  try {
+    directories = await legacy();
+  } on Object {
+    return null;
+  }
+  for (final directory in directories) {
+    final candidate = File(p.join(directory.path, name));
+    if (await _verifiedExistingFile(candidate, file)) return candidate;
+  }
+  return null;
+}
+
+/// Deletes stale SwipeFlow installer APKs (at or older than the running
+/// version) from the dedicated update folder and the legacy folders; the
+/// package currently downloading and `.part` files are kept. Failures only
+/// go to the log.
+Future<int> cleanupUpdateApks(UpdateDownloadTools tools) async {
+  final directories = <Directory>[];
+  try {
+    directories.add(await tools.folder());
+  } on Object catch (error, stack) {
+    log('Could not resolve update folder for cleanup', name: 'Update', error: error, stackTrace: stack);
+  }
+  final legacy = tools.legacyFolders;
+  if (legacy != null) {
+    try {
+      directories.addAll(await legacy());
+    } on Object catch (error, stack) {
+      log('Could not resolve legacy update folders for cleanup', name: 'Update', error: error, stackTrace: stack);
+    }
+  }
+  final active = _task;
+  final keep = <String>{
+    if (active != null && active.phase == UpdateDownloadPhase.downloading) active.target.path,
+  };
+  return cleanupStaleUpdateApks(
+    directories: directories,
+    installedVersion: appVersion,
+    installedBuild: appBuild,
+    keepPaths: keep,
+    onLog: (message, [error]) => log(message, name: 'Update', error: error),
+  );
+}
+
+/// Runs [cleanupUpdateApks] for [context] after a check confirmed the
+/// installed version is the latest. Quiet: never interrupts the user.
+Future<void> cleanupUpdateApksAfterLatestCheck(BuildContext context) async {
+  try {
+    if (!context.mounted) return;
+    final tools = ProviderScope.containerOf(context, listen: false).read(updateDownloadToolsProvider);
+    await cleanupUpdateApks(tools);
+  } on Object catch (error, stack) {
+    log('Update package cleanup failed', name: 'Update', error: error, stackTrace: stack);
   }
 }
 

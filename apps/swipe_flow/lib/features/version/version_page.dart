@@ -108,6 +108,11 @@ class _UpdateViewState extends ConsumerState<UpdateView> {
     }
     final snapshot = checked ?? _snapshot?.asLastKnown();
     if (snapshot != null) noteCheckedUpdate(snapshot.info);
+    // The installed version is the latest: clean up stale SwipeFlow installer
+    // APKs (a last-known snapshot is not a fresh confirmation).
+    if (snapshot != null && !snapshot.lastKnown && !snapshot.info.isNewer) {
+      unawaited(cleanupUpdateApksAfterLatestCheck(context));
+    }
     setState(() {
       _loading = false;
       _snapshot = snapshot;

@@ -1135,60 +1135,32 @@ void main() {
   });
 
   group('download folder (U.3d c6)', () {
-    testWidgets('asked when never answered and the default is missing; cancel, Esc and outside cancel the download', (
-      tester,
-    ) async {
+    testWidgets('creates the update folder automatically and starts without asking for a directory', (tester) async {
       final folder = _temp();
-      final missing = Directory('${folder.path}/missing');
+      final missing = Directory('${folder.path}/missing/updates');
       final http = _GatedHttp(size: 3 * 1024 * 1024);
       late SettingsStore settings;
       final h = await _pump(
         tester,
         overrides: [
           updateDownloadToolsProvider.overrideWith(
-            (ref) => _tools(http, folder, settings: ref.watch(appServicesProvider).store.settings, fallback: missing),
+            (ref) => _tools(http, missing, settings: ref.watch(appServicesProvider).store.settings, fallback: missing),
           ),
         ],
       );
       settings = h.services.store.settings;
       final context = tester.element(find.text('home'));
-      Future<_DownloadLaunch> start() async {
-        final launch = await _showUpdateDownload(
-          tester,
-          context,
-          file: _apk('9.0.0'),
-          sources: [_apk('9.0.0').url],
-          update: _info('9.0.0'),
-        );
-        await _until(tester, () => find.byKey(const ValueKey('download-directory-dialog')).evaluate().isNotEmpty);
-        return launch;
-      }
-
-      await start();
-      expect(find.text('选择下载目录'), findsOneWidget);
-      expect(find.textContaining(missing.path), findsOneWidget);
-      expect(_x(tester, '取消'), lessThan(_x(tester, '使用默认目录')));
-      expect(_x(tester, '使用默认目录'), lessThan(_x(tester, '选择目录')));
-      await tester.tap(find.text('取消'));
-      await _until(tester, () => h.toasts.isNotEmpty);
-      expect(h.toasts.last, '未选择下载目录，已取消下载');
-      expect(find.byKey(const ValueKey('update-download-dialog')), findsNothing);
-
-      await start();
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await _until(tester, () => h.toasts.length > 1);
-      expect(h.toasts.last, '未选择下载目录，已取消下载');
-
-      await start();
-      await tester.tapAt(const Offset(10, 10));
-      await _until(tester, () => h.toasts.length > 2);
-      expect(h.toasts.last, '未选择下载目录，已取消下载');
-
-      // The default folder: remembered, the download starts, no more asking.
-      final launch = await start();
-      await tester.tap(find.text('使用默认目录'));
+      final launch = await _showUpdateDownload(
+        tester,
+        context,
+        file: _apk('9.0.0'),
+        sources: [_apk('9.0.0').url],
+        update: _info('9.0.0'),
+      );
       await _until(tester, () => find.byKey(const ValueKey('update-download-dialog')).evaluate().isNotEmpty);
-      expect(settings.get(Settings.downloadDirectoryDecisionMade), isTrue);
+      expect(find.byKey(const ValueKey('download-directory-dialog')), findsNothing);
+      expect(missing.existsSync(), isTrue);
+      expect(settings.get(Settings.downloadDirectoryDecisionMade), isFalse);
       expect(settings.get(Settings.downloadDirectoryPath), '');
       // Dismiss before the test binding unmounts its Navigator. This observes
       // the public route lifetime, not completion of every cancelled file op.

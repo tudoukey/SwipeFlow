@@ -14,6 +14,7 @@ import 'package:swipe_flow/features/account/account_services.dart';
 import 'package:swipe_flow/features/favorite/favorite_controller.dart';
 import 'package:swipe_flow/features/settings/data_tools.dart';
 import 'package:swipe_flow/features/settings/settings_editors.dart';
+import 'package:swipe_flow/features/version/update_download.dart';
 import 'package:swipe_flow/features/web_dav/web_dav_auto_backup.dart';
 import 'package:swipe_flow/features/web_dav/web_dav_auto_backup_scheduler.dart';
 import 'package:swipe_flow/i18n/i18n.dart';
@@ -74,6 +75,15 @@ final class AppStartup {
       _webdavStartup = Timer(webdavAutoBackupDelay, () {
         _webdavAutoBackup?.start();
       });
+      // Stale update packages at or older than the running version (for
+      // example the one just installed) are removed quietly at start-up;
+      // a newer package waiting for installation stays.
+      unawaited(
+        cleanupUpdateApks(_ref.read(updateDownloadToolsProvider)).catchError((Object error, StackTrace stack) {
+          log('Start-up update package cleanup failed', name: 'Startup', error: error, stackTrace: stack);
+          return 0;
+        }),
+      );
     }
     unawaited(DisplayMode.refresh());
     unawaited(

@@ -43,6 +43,54 @@ Future<Directory> defaultDownloadDirectory({required Directory dataRoot}) async 
   return Directory(p.join(dataRoot.path, 'downloads'));
 }
 
+/// The folder update APKs are downloaded to, separate from recordings,
+/// offline cache and backups: on Android an app-private folder that needs no
+/// permission (`<app downloads>/swipe_flow/updates`, else `updates` in the
+/// data folder); elsewhere `updates` inside [defaultDownloadDirectory].
+/// Created when a download starts, so the first update never asks the user
+/// to choose a folder.
+Future<Directory> defaultUpdateApkDirectory({required Directory dataRoot}) async {
+  if (Platform.isAndroid) {
+    try {
+      final downloads = await getDownloadsDirectory();
+      if (downloads != null) {
+        return Directory(p.join(downloads.path, 'swipe_flow', 'updates'));
+      }
+    } on Object {
+      // Falls back to the data folder.
+    }
+    return Directory(p.join(dataRoot.path, 'updates'));
+  }
+  return Directory(p.join((await defaultDownloadDirectory(dataRoot: dataRoot)).path, 'updates'));
+}
+
+/// Folders where older versions saved update APKs: public
+/// `Download/SwipeFlow` (and the app-private fallback) on Android, the
+/// default download folder elsewhere, and an explicitly chosen custom folder.
+/// Used only to reuse an already verified package and to clean up SwipeFlow
+/// installer APKs; nothing else there is touched.
+Future<List<Directory>> legacyUpdateApkDirectories({required Directory dataRoot, String customPath = ''}) async {
+  final directories = <Directory>[];
+  void add(Directory directory) {
+    if (!directories.any((existing) => p.equals(existing.path, directory.path))) directories.add(directory);
+  }
+
+  final custom = customPath.trim();
+  if (custom.isNotEmpty) add(Directory(custom));
+  if (Platform.isAndroid) {
+    add(Directory(androidPublicDownloadPath));
+    try {
+      final downloads = await getDownloadsDirectory();
+      if (downloads != null) add(Directory(p.join(downloads.path, 'swipe_flow')));
+    } on Object {
+      // Only the public folder is checked.
+    }
+  } else {
+    add(await defaultDownloadDirectory(dataRoot: dataRoot));
+  }
+  return directories;
+}
+
 /// Whether [directory] exists or can be made and takes a file (3.x
 /// `isCustomDownloadDirectoryUsable`; Android may leave a picked folder
 /// readable but not writable).

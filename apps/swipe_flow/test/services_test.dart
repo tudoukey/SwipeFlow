@@ -263,6 +263,12 @@ void main() {
       expect((await resolveDownloadDirectory(store.settings, dataRoot: temp)).path, p.join(temp.path, 'downloads'));
       await store.settings.set(Settings.downloadDirectoryPath, '/mnt/pkgs');
       expect((await resolveDownloadDirectory(store.settings, dataRoot: temp)).path, '/mnt/pkgs');
+      expect(
+        (await defaultUpdateApkDirectory(dataRoot: temp)).path,
+        p.join(temp.path, 'downloads', 'updates'),
+      );
+      final legacy = await legacyUpdateApkDirectories(dataRoot: temp, customPath: '/mnt/pkgs');
+      expect(legacy.map((directory) => directory.path), ['/mnt/pkgs', p.join(temp.path, 'downloads')]);
       expect(safeDownloadFileName('https://x/a/SwipeFlow%201.apk?x=1'), 'SwipeFlow 1.apk');
       expect(safeDownloadFileName('https://x/', suggested: 'a:b?.exe'), 'a_b_.exe');
       expect(await canWriteDirectory(Directory(p.join(temp.path, 'new'))), isTrue);

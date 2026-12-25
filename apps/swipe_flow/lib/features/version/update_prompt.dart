@@ -135,6 +135,9 @@ Future<AutoUpdateCheckOutcome> checkForUpdateOnStartup(
     // The about page shows "新版本 v…" from this (U.12b c3), also when the
     // version was skipped.
     noteCheckedUpdate(info);
+    // The installed version is the latest: clean up stale SwipeFlow
+    // installer APKs (a last-known snapshot is not a fresh confirmation).
+    if (!info.isNewer && !snapshot.lastKnown) unawaited(cleanupUpdateApksAfterLatestCheck(context));
     // A last-known snapshot still prompts when it is newer: the feed
     // could not refresh this launch, but a known update must not be
     // swallowed (the user saw no dialog at all).
