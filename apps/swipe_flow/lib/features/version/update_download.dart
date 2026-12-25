@@ -227,7 +227,7 @@ Future<void> _download(
   // when its exact size and SHA-256 match the release. An older version's
   // copy in a legacy folder (public Download/SwipeFlow, custom folder) is
   // reused too; new downloads always go to the dedicated update folder.
-  final verified = await _verifiedExistingFile(target, file) ? target : await _verifiedLegacyFile(tools, name, file);
+  final verified = (await _verifiedExistingFile(target, file)) ? target : await _verifiedLegacyFile(tools, name, file);
   if (verified != null) {
     final reused = UpdateDownloadTask(
       tools: tools,
@@ -323,9 +323,8 @@ Future<int> cleanupUpdateApks(UpdateDownloadTools tools) async {
     }
   }
   final active = _task;
-  final keep = <String>{
-    if (active != null && active.phase == UpdateDownloadPhase.downloading) active.target.path,
-  };
+  final keep = <String>{};
+  if (active != null && active.phase == UpdateDownloadPhase.downloading) keep.add(active.target.path);
   return cleanupStaleUpdateApks(
     directories: directories,
     installedVersion: appVersion,
