@@ -42,16 +42,36 @@ jobs:
         id: toolchain
         run: |
           set -euo pipefail
-          grep -E '^(FLUTTER_VERSION|JDK_FEATURE_VERSION|ANDROID_COMPILE_SDK|ANDROID_BUILD_TOOLS|ANDROID_NDK_VERSION|ANDROID_CMAKE_VERSION|ANDROID_CMDLINE_TOOLS)=' toolchain.env >> "$GITHUB_ENV"
+          grep -E '^(FLUTTER_VERSION|JDK_FEATURE_VERSION|JDK_VERSION|ANDROID_COMPILE_SDK|ANDROID_BUILD_TOOLS|ANDROID_NDK_VERSION|ANDROID_CMAKE_VERSION|ANDROID_CMDLINE_TOOLS)=' toolchain.env >> "$GITHUB_ENV"
           version=$(sed -n 's/^version: \([0-9.]*\)+\([0-9]*\)$/\1/p' apps/swipe_flow/pubspec.yaml)
           build=$(sed -n 's/^version: \([0-9.]*\)+\([0-9]*\)$/\2/p' apps/swipe_flow/pubspec.yaml)
           echo "name=SwipeFlow-$version-$build" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK
+        id: setup_jdk
+        continue-on-error: true
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: ${{ env.JDK_FEATURE_VERSION }}
+
+      # Adoptium's API can be temporarily unavailable; the same pinned
+      # Temurin build is published on GitHub releases, so fall back to it.
+      - name: Set up JDK from GitHub release
+        if: steps.setup_jdk.outcome != 'success'
+        run: |
+          set -euo pipefail
+          major="${JDK_VERSION%%.*}"
+          asset="OpenJDK${major}U-jdk_x64_linux_hotspot_${JDK_VERSION//+/_}.tar.gz"
+          base="https://github.com/adoptium/temurin${major}-binaries/releases/download/jdk-${JDK_VERSION}"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/$asset" "$base/$asset"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/$asset.sha256.txt" "$base/$asset.sha256.txt"
+          (cd "$RUNNER_TEMP" && grep -F "  $asset" "$asset.sha256.txt" | sha256sum -c -)
+          mkdir -p "$RUNNER_TEMP/jdk"
+          tar -xzf "$RUNNER_TEMP/$asset" -C "$RUNNER_TEMP/jdk" --strip-components=1
+          echo "JAVA_HOME=$RUNNER_TEMP/jdk" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/jdk/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/jdk/bin/java" -version
 
       - name: Android SDK packages
         run: |
