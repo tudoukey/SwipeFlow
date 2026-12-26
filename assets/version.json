@@ -1,10 +1,10 @@
 {
   "version": "6.2.1",
-  "build_number": 6042,
-  "version_num": 602106042,
-  "version_desc": "- 对应 Android #138 构建，提交 ee152f1。\n- ci(android): fall back to pinned Temurin release when Adoptium API is offline\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+  "build_number": 6043,
+  "version_num": 602106043,
+  "version_desc": "- 对应 Android #140 构建，提交 3ed68ca。\n- fix(mascot): import android.view.View for fullscreen visibility (6.2.1+6043)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
   "prerelease": true,
-  "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6042",
+  "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6043",
   "android_abis": [
     "arm64-v8a",
     "armeabi-v7a",
@@ -13,11 +13,11 @@
   "platforms": {
     "android": {
       "version": "6.2.1",
-      "build_number": 6042,
-      "version_num": 602106042,
-      "version_desc": "- 对应 Android #138 构建，提交 ee152f1。\n- ci(android): fall back to pinned Temurin release when Adoptium API is offline\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+      "build_number": 6043,
+      "version_num": 602106043,
+      "version_desc": "- 对应 Android #140 构建，提交 3ed68ca。\n- fix(mascot): import android.view.View for fullscreen visibility (6.2.1+6043)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
       "prerelease": true,
-      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6042",
+      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6043",
       "android_abis": [
         "arm64-v8a",
         "armeabi-v7a",
@@ -26,11 +26,11 @@
     },
     "windows": {
       "version": "6.2.1",
-      "build_number": 6042,
-      "version_num": 602106042,
-      "version_desc": "- 对应 Android #138 构建，提交 ee152f1。\n- ci(android): fall back to pinned Temurin release when Adoptium API is offline\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+      "build_number": 6043,
+      "version_num": 602106043,
+      "version_desc": "- 对应 Android #140 构建，提交 3ed68ca。\n- fix(mascot): import android.view.View for fullscreen visibility (6.2.1+6043)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
       "prerelease": true,
-      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6042",
+      "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6043",
       "windows_msix_available": false
     }
   },
