@@ -24,8 +24,10 @@ import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
@@ -46,10 +48,18 @@ import kotlin.math.sin
  *
  * - Dragging follows the finger; letting go springs ([OvershootInterpolator])
  *   to the nearer side edge and remembers the place in SharedPreferences.
- * - A tap bounces the mascot and opens [MainActivity]; a double tap swaps to
- *   the other mascot.
+ *   Since 6.2.1+6043, a few seconds after resting at an edge the mascot sinks
+ *   into that edge a little, leans inward, dims slightly and calms its
+ *   breathing ("贴边趴着"); touching it wakes it, a tap on a peeking mascot
+ *   just peeks it out again, a double tap swaps the mascot.
+ * - A tap on the awake mascot bounces it and opens [MainActivity].
  * - Style `pink` / `cat` / `cycle`; in `cycle` the two take turns every
  *   3 minutes.
+ * - Since 6.2.1+6043 it hides itself (root `View.GONE`, animations stopped)
+ *   while the screen is landscape or the status bar is hidden (immersive
+ *   fullscreen video / games), or while SwipeFlow itself reports immersive
+ *   fullscreen ([setFullscreenHidden]), and comes back when that ends. No
+ *   extra permission is used.
  * - A silent `dataSync` foreground notification ("刷流悬浮挂件运行中") keeps
  *   the process alive while the user is in other apps; tapping it hides the
  *   mascot. Android 13+ without the notification permission still works (the
@@ -86,9 +96,24 @@ class FloatingMascotService : Service() {
     private var tiltAnimator: ValueAnimator? = null
     private var bounceAnimator: ValueAnimator? = null
     private var snapAnimator: ValueAnimator? = null
+    private var peekAnimator: ValueAnimator? = null
     private var switchFadeOut: ValueAnimator? = null
     private var switchFadeIn: ValueAnimator? = null
     private var switchToken = 0
+
+    // Fullscreen / landscape hiding (6.2.1+6043).
+    private var orientation = Configuration.ORIENTATION_PORTRAIT
+    private var landscape = false
+    private var statusBarVisible: Boolean? = null
+    private var explicitHidden = false
+    private var hiddenForFullscreen = false
+
+    // Edge peek (6.2.1+6043): resting against a side edge, the mascot sinks
+    // into that edge, leans inward, dims a little and calms its breathing.
+    private var edgeSide = 0
+    private var peeking = false
+    private var peekFraction = 0f
+    private var wokeFromPeek = false
 
     // Touch state: raw screen coordinates, the window follows the finger.
     private var downRawX = 0f
@@ -100,6 +125,8 @@ class FloatingMascotService : Service() {
     private var touchSlop = 0
 
     private val singleTapRunnable = Runnable { performTap() }
+
+    private val peekRunnable = Runnable { startPeek() }
 
     private val cycleRunnable = object : Runnable {
         override fun run() {
@@ -116,6 +143,9 @@ class FloatingMascotService : Service() {
         instance = this
         closing = false
         windowManager = getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+        orientation = resources.configuration.orientation
+        landscape = orientation == Configuration.ORIENTATION_LANDSCAPE
+        explicitHidden = explicitFullscreenHidden
         touchSlop = ViewConfiguration.get(this).scaledTouchSlop
         val prefs = prefs()
         sizeDp = prefs.getFloat(PREF_SIZE_DP, DEFAULT_SIZE_DP).coerceIn(MIN_SIZE_DP, MAX_SIZE_DP)
@@ -173,6 +203,18 @@ class FloatingMascotService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        val oldOrientation = orientation
+        orientation = newConfig.orientation
+        landscape = orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (orientation != oldOrientation) {
+            // Re-learn the status bar from fresh insets after a rotation.
+            statusBarVisible = null
+            try {
+                root?.requestApplyInsets()
+            } catch (_: Exception) {
+            }
+        }
+        updateFullscreenHidden()
         clampToScreen()
     }
 
@@ -247,8 +289,13 @@ class FloatingMascotService : Service() {
         val layout = params ?: return
         val view = root ?: return
         val (screenW, screenH) = screenSize()
-        layout.x = layout.x.coerceIn(0, max(0, screenW - layout.width))
+        val maxX = max(0, screenW - layout.width)
+        layout.x = layout.x.coerceIn(0, maxX)
         layout.y = layout.y.coerceIn(0, max(0, screenH - layout.height))
+        if (!dragging) {
+            if (edgeSide < 0) layout.x = 0
+            if (edgeSide > 0) layout.x = maxX
+        }
         windowManager?.updateViewLayout(view, layout)
         savePosition(layout.x, layout.y)
     }
@@ -278,6 +325,12 @@ class FloatingMascotService : Service() {
             ),
         )
         rootView.setOnTouchListener { _, event -> onTouch(event) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            rootView.setOnApplyWindowInsetsListener { _, insets ->
+                onWindowInsets(insets)
+                insets
+            }
+        }
 
         @Suppress("DEPRECATION")
         val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -309,8 +362,19 @@ class FloatingMascotService : Service() {
         root = rootView
         image = img
         params = layout
+        edgeSide = edgeSideFor(x, max(0, screenW - winPx))
         applyTransform()
-        startLifeAnimators()
+        updateFullscreenHidden()
+        if (!hiddenForFullscreen) {
+            startLifeAnimators()
+            scheduleEdgePeek()
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                rootView.requestApplyInsets()
+            } catch (_: Exception) {
+            }
+        }
         if (style == STYLE_CYCLE) {
             handler.removeCallbacks(cycleRunnable)
             handler.postDelayed(cycleRunnable, CYCLE_INTERVAL_MS)
@@ -319,10 +383,16 @@ class FloatingMascotService : Service() {
 
     private fun applyTransform() {
         val img = image ?: return
+        val density = resources.displayMetrics.density
+        val peek = peekFraction.coerceIn(0f, 1f)
+        val bodyPx = sizeDp * density
+        val padPx = BOUNDS_PAD_DP * density
+        img.translationX = edgeSide * (bodyPx * PEEK_INSET_FRACTION + padPx) * peek
         img.translationY = breathY
         img.scaleX = breathScaleX * bounceScaleX
         img.scaleY = breathScaleY * bounceScaleY
-        img.rotation = tiltDeg + bounceRotation
+        img.rotation = tiltDeg + bounceRotation - edgeSide * PEEK_TILT_DEGREES * peek
+        root?.alpha = 1f - PEEK_ALPHA_DROP * peek
     }
 
     private fun startLifeAnimators() {
@@ -336,9 +406,10 @@ class FloatingMascotService : Service() {
             addUpdateListener { anim ->
                 val phase = (anim.animatedFraction * 2.0 * PI).toFloat()
                 val wave = sin(phase)
-                breathY = wave * BREATH_TRAVEL_DP * density
-                breathScaleX = 1f + 0.045f * wave
-                breathScaleY = 1f - 0.032f * wave
+                val calm = 1f - PEEK_CALM * peekFraction.coerceIn(0f, 1f)
+                breathY = wave * BREATH_TRAVEL_DP * density * calm
+                breathScaleX = 1f + 0.045f * wave * calm
+                breathScaleY = 1f - 0.032f * wave * calm
                 applyTransform()
             }
             start()
@@ -350,7 +421,7 @@ class FloatingMascotService : Service() {
             interpolator = AccelerateDecelerateInterpolator()
             addUpdateListener { anim ->
                 val phase = (anim.animatedFraction * 2.0 * PI).toFloat()
-                tiltDeg = sin(phase) * TILT_DEGREES
+                tiltDeg = sin(phase) * TILT_DEGREES * (1f - PEEK_CALM * peekFraction.coerceIn(0f, 1f))
                 applyTransform()
             }
             start()
@@ -447,6 +518,7 @@ class FloatingMascotService : Service() {
     private fun performTap() {
         if (closing) return
         startBounce()
+        scheduleEdgePeek()
         try {
             val intent = Intent(this, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -462,18 +534,32 @@ class FloatingMascotService : Service() {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 cancelSnap()
+                handler.removeCallbacks(peekRunnable)
+                handler.removeCallbacks(singleTapRunnable)
                 dragging = false
+                wokeFromPeek = peeking || peekFraction > 0f
+                if (wokeFromPeek) {
+                    // Touching a peeking mascot wakes it right away.
+                    peeking = false
+                    cancelPeekAnimator()
+                    animatePeek(0f, WAKE_ANIM_MS)
+                }
                 downRawX = event.rawX
                 downRawY = event.rawY
                 startX = layout.x
                 startY = layout.y
-                handler.removeCallbacks(singleTapRunnable)
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.rawX - downRawX
                 val dy = event.rawY - downRawY
                 if (!dragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
                     dragging = true
+                    wokeFromPeek = false
+                    edgeSide = 0
+                    peeking = false
+                    cancelPeekAnimator()
+                    peekFraction = 0f
+                    applyTransform()
                     handler.removeCallbacks(singleTapRunnable)
                     lastTapUp = 0L
                 }
@@ -499,11 +585,18 @@ class FloatingMascotService : Service() {
                             handler.removeCallbacks(cycleRunnable)
                             handler.postDelayed(cycleRunnable, CYCLE_INTERVAL_MS)
                         }
+                        scheduleEdgePeek()
+                    } else if (wokeFromPeek) {
+                        // First tap on a peeking mascot just peeks it out again
+                        // and restarts the countdown; tap again to open SwipeFlow.
+                        lastTapUp = now
+                        scheduleEdgePeek()
                     } else {
                         lastTapUp = now
                         handler.removeCallbacks(singleTapRunnable)
                         handler.postDelayed(singleTapRunnable, DOUBLE_TAP_MS)
                     }
+                    wokeFromPeek = false
                 }
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -512,6 +605,8 @@ class FloatingMascotService : Service() {
                     snapToEdge()
                 }
                 handler.removeCallbacks(singleTapRunnable)
+                wokeFromPeek = false
+                scheduleEdgePeek()
             }
         }
         return true
@@ -521,10 +616,16 @@ class FloatingMascotService : Service() {
         val view = root ?: return
         val layout = params ?: return
         val (screenW, screenH) = screenSize()
-        val targetX = if (layout.x + layout.width / 2 < screenW / 2) 0 else max(0, screenW - layout.width)
+        val targetSide = if (layout.x + layout.width / 2 < screenW / 2) -1 else 1
+        val targetX = if (targetSide < 0) 0 else max(0, screenW - layout.width)
         val targetY = layout.y.coerceIn(0, max(0, screenH - layout.height))
         val fromX = layout.x
         val fromY = layout.y
+        edgeSide = targetSide
+        peeking = false
+        cancelPeekAnimator()
+        peekFraction = 0f
+        applyTransform()
         cancelSnap()
         snapAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = SNAP_DURATION_MS
@@ -538,10 +639,12 @@ class FloatingMascotService : Service() {
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     if (closing || snapAnimator !== animation) return
+                    snapAnimator = null
                     layout.x = targetX
                     layout.y = targetY
                     windowManager?.updateViewLayout(view, layout)
                     savePosition(targetX, targetY)
+                    scheduleEdgePeek()
                 }
             })
             start()
@@ -552,6 +655,134 @@ class FloatingMascotService : Service() {
         val snapping = snapAnimator
         snapAnimator = null
         snapping?.cancel()
+    }
+
+    private fun edgeSideFor(x: Int, maxX: Int): Int = when {
+        x <= 1 -> -1
+        x >= maxX - 1 -> 1
+        else -> 0
+    }
+
+    /** Pins the window to its resting side edge (after a rotation or resize). */
+    private fun settleToEdge() {
+        val view = root ?: return
+        val layout = params ?: return
+        val (screenW, screenH) = screenSize()
+        val side = if (layout.x + layout.width / 2 < screenW / 2) -1 else 1
+        edgeSide = side
+        layout.x = if (side < 0) 0 else max(0, screenW - layout.width)
+        layout.y = layout.y.coerceIn(0, max(0, screenH - layout.height))
+        windowManager?.updateViewLayout(view, layout)
+        savePosition(layout.x, layout.y)
+    }
+
+    // ---- Fullscreen / landscape hiding (6.2.1+6043) ----
+
+    /**
+     * Reads the status bar's visibility from the overlay's [WindowInsets]
+     * (Android 11+). Only hides when the system actually reports a status
+     * bar that is currently invisible; when the insets carry no status bar
+     * information at all (some ROMs) the state stays unknown and the mascot
+     * is not hidden by this signal.
+     */
+    @TargetApi(Build.VERSION_CODES.R)
+    private fun onWindowInsets(insets: WindowInsets) {
+        val statusBars = WindowInsets.Type.statusBars()
+        val extent = insets.getInsetsIgnoringVisibility(statusBars)
+        val known = extent.top > 0 || extent.bottom > 0 || extent.left > 0 || extent.right > 0
+        val visible = if (known) insets.isVisible(statusBars) else null
+        if (visible == statusBarVisible) return
+        statusBarVisible = visible
+        updateFullscreenHidden()
+    }
+
+    private fun applyExplicitFullscreenHidden(hidden: Boolean) {
+        if (explicitHidden == hidden) return
+        explicitHidden = hidden
+        if (!hidden) statusBarVisible = null
+        updateFullscreenHidden()
+    }
+
+    private fun updateFullscreenHidden() {
+        val hide = landscape || statusBarVisible == false || explicitHidden
+        if (hide == hiddenForFullscreen) return
+        hiddenForFullscreen = hide
+        val view = root ?: return
+        if (hide) {
+            val wasSnapping = snapAnimator != null
+            cancelSnap()
+            if (wasSnapping) settleToEdge()
+            cancelPeekAnimator()
+            handler.removeCallbacks(peekRunnable)
+            handler.removeCallbacks(singleTapRunnable)
+            stopLifeAnimators()
+            view.visibility = View.GONE
+        } else {
+            view.visibility = View.VISIBLE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                try {
+                    view.requestApplyInsets()
+                } catch (_: Exception) {
+                }
+            }
+            clampToScreen()
+            startLifeAnimators()
+            if (peeking) {
+                animatePeek(1f, PEEK_ANIM_MS)
+            } else {
+                if (peekFraction > 0f) animatePeek(0f, WAKE_ANIM_MS)
+                scheduleEdgePeek(PEEK_RESTORE_DELAY_MS)
+            }
+        }
+    }
+
+    // ---- Edge peek (6.2.1+6043) ----
+
+    private fun scheduleEdgePeek(delayMs: Long = PEEK_DELAY_MS) {
+        handler.removeCallbacks(peekRunnable)
+        if (closing || hiddenForFullscreen || dragging || edgeSide == 0) return
+        handler.postDelayed(peekRunnable, delayMs)
+    }
+
+    private fun startPeek() {
+        if (closing || hiddenForFullscreen || dragging || edgeSide == 0) return
+        if (peeking) return
+        peeking = true
+        animatePeek(1f, PEEK_ANIM_MS)
+    }
+
+    private fun animatePeek(target: Float, durationMs: Long) {
+        if (closing) return
+        cancelPeekAnimator()
+        val from = peekFraction
+        if (from == target) {
+            peekFraction = target
+            applyTransform()
+            return
+        }
+        peekAnimator = ValueAnimator.ofFloat(from, target).apply {
+            duration = durationMs
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                peekFraction = anim.animatedValue as Float
+                applyTransform()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (peekAnimator !== animation) return
+                    peekAnimator = null
+                    peekFraction = target
+                    applyTransform()
+                }
+            })
+            start()
+        }
+    }
+
+    private fun cancelPeekAnimator() {
+        val animating = peekAnimator
+        peekAnimator = null
+        animating?.cancel()
     }
 
     private fun savePosition(x: Int, y: Int) {
@@ -636,6 +867,14 @@ class FloatingMascotService : Service() {
         bounceAnimator = null
         snapAnimator?.cancel()
         snapAnimator = null
+        peekAnimator?.cancel()
+        peekAnimator = null
+        peekFraction = 0f
+        peeking = false
+        edgeSide = 0
+        wokeFromPeek = false
+        hiddenForFullscreen = false
+        statusBarVisible = null
         switchFadeOut?.cancel()
         switchFadeOut = null
         switchFadeIn?.cancel()
@@ -683,8 +922,8 @@ class FloatingMascotService : Service() {
         private const val CHANNEL_ID = "swipe_flow_mascot"
         private const val NOTIFICATION_ID = 20261224
 
-        private const val DEFAULT_SIZE_DP = 72f
-        private const val MIN_SIZE_DP = 48f
+        private const val DEFAULT_SIZE_DP = 56f
+        private const val MIN_SIZE_DP = 36f
         private const val MAX_SIZE_DP = 120f
         private const val BOUNDS_PAD_DP = 8f
 
@@ -699,12 +938,36 @@ class FloatingMascotService : Service() {
         private const val SWITCH_FADE_OUT_MS = 110L
         private const val SWITCH_FADE_IN_MS = 220L
 
+        // Edge peek (6.2.1+6043): rest a moment at the edge, then sink into
+        // it about a third of the body, lean inward, dim a touch and calm the
+        // breathing.
+        private const val PEEK_DELAY_MS = 2400L
+        private const val PEEK_RESTORE_DELAY_MS = 500L
+        private const val PEEK_ANIM_MS = 300L
+        private const val WAKE_ANIM_MS = 180L
+        private const val PEEK_INSET_FRACTION = 0.35f
+        private const val PEEK_TILT_DEGREES = 10f
+        private const val PEEK_ALPHA_DROP = 0.12f
+        private const val PEEK_CALM = 0.6f
+
         private val BOUNCE_SCALE_X = floatArrayOf(1f, 1.18f, 0.90f, 1.08f, 0.97f, 1f)
         private val BOUNCE_SCALE_Y = floatArrayOf(1f, 0.84f, 1.13f, 0.94f, 1.03f, 1f)
         private val BOUNCE_ROTATION = floatArrayOf(0f, 8f, -6f, 4f, -1f, 0f)
 
         @Volatile
         private var instance: FloatingMascotService? = null
+
+        @Volatile
+        private var explicitFullscreenHidden = false
+
+        /**
+         * The app's own immersive fullscreen signal (6.2.1+6043): hides the
+         * mascot while SwipeFlow plays fullscreen and brings it back after.
+         */
+        fun setFullscreenHidden(hidden: Boolean) {
+            explicitFullscreenHidden = hidden
+            instance?.applyExplicitFullscreenHidden(hidden)
+        }
 
         private fun normalizeStyle(style: String?): String = when (style) {
             STYLE_PINK, STYLE_CAT, STYLE_CYCLE -> style

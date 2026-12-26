@@ -989,7 +989,7 @@
     "floating_mascot_permission_message": "데스크톱 동적 마스코트가 다른 앱 위에 떠 있으려면 '다른 앱 위에 표시' 권한이 필요합니다. 시스템 설정에서 허용한 뒤 刷流로 돌아오면 자동으로 켜집니다.",
     "floating_mascot_permission_title": "다른 앱 위에 표시 권한 필요",
     "floating_mascot_size": "마스코트 크기",
-    "floating_mascot_size_desc": "슬라이더를 드래그해 떠다니는 마스코트의 크기를 조절합니다(48–120)",
+    "floating_mascot_size_desc": "슬라이더를 드래그해 떠다니는 마스코트의 크기를 조절합니다(36–120)",
     "floating_mascot_start_failed": "마스코트를 시작하지 못했습니다. 다른 앱 위에 표시 권한을 확인한 뒤 다시 시도하세요.",
     "floating_mascot_style": "마스코트 스타일",
     "floating_mascot_style_cat": "유리 헤드폰 고양이",

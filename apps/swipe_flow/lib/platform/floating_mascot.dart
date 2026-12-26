@@ -25,13 +25,14 @@ abstract final class FloatingMascot {
   static const String styleCycle = 'cycle';
 
   /// The smallest mascot size the slider offers, in dp.
-  static const int minSizeDp = 48;
+  static const int minSizeDp = 36;
 
   /// The largest mascot size the slider offers, in dp.
   static const int maxSizeDp = 120;
 
-  /// The mascot size until the user picks another, in dp.
-  static const int defaultSizeDp = 72;
+  /// The mascot size until the user picks another, in dp (6.2.1+6043:
+  /// smaller by default so it covers less of the screen).
+  static const int defaultSizeDp = 56;
 
   /// How much one slider step changes the size, in dp.
   static const int sizeStepDp = 4;
@@ -78,6 +79,12 @@ abstract final class FloatingMascot {
 
   /// Whether the mascot is showing now.
   static Future<bool> isRunning() async => await _invoke<bool>('isRunning') ?? false;
+
+  /// Hides (true) or brings back (false) the mascot for SwipeFlow's own
+  /// immersive fullscreen (6.2.1+6043), so it never covers a fullscreen
+  /// video even when the ROM does not report the hidden status bar.
+  static Future<void> setFullscreenHidden(bool hidden) =>
+      _invoke<void>('setFullscreenHidden', {'hidden': hidden});
 
   /// [value] when it is one of the three styles, else [styleCycle].
   static String normalizeStyle(String? value) {

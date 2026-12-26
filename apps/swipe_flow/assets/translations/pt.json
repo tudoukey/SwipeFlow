@@ -989,7 +989,7 @@
     "floating_mascot_permission_message": "A mascote flutuante precisa da permissão \"Exibir sobre outros apps\" para flutuar sobre outros aplicativos. Ative-a nas configurações do sistema e volte ao SwipeFlow; ela ligará automaticamente.",
     "floating_mascot_permission_title": "Permissão de sobreposição necessária",
     "floating_mascot_size": "Tamanho do mascote",
-    "floating_mascot_size_desc": "Arraste o controle para redimensionar o mascote flutuante (48–120)",
+    "floating_mascot_size_desc": "Arraste o controle para redimensionar o mascote flutuante (36–120)",
     "floating_mascot_start_failed": "Não foi possível iniciar a mascote. Verifique a permissão de sobreposição e tente novamente.",
     "floating_mascot_style": "Estilo da mascote",
     "floating_mascot_style_cat": "Gata com fones de vidro",

@@ -989,7 +989,7 @@
     "floating_mascot_permission_message": "Maskot melayang memerlukan izin \"Tampilkan di atas aplikasi lain\" untuk melayang di atas aplikasi lain. Aktifkan di setelan sistem lalu kembali ke SwipeFlow; maskot akan aktif otomatis.",
     "floating_mascot_permission_title": "Perlu izin tampil di atas aplikasi lain",
     "floating_mascot_size": "Ukuran maskot",
-    "floating_mascot_size_desc": "Seret penggeser untuk mengubah ukuran maskot mengambang (48–120)",
+    "floating_mascot_size_desc": "Seret penggeser untuk mengubah ukuran maskot mengambang (36–120)",
     "floating_mascot_start_failed": "Gagal memulai maskot. Periksa izin tampil di atas aplikasi lain lalu coba lagi.",
     "floating_mascot_style": "Gaya maskot",
     "floating_mascot_style_cat": "Kucing dengan headphone kaca",

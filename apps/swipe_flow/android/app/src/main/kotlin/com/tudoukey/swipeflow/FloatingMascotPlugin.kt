@@ -20,7 +20,10 @@ import io.flutter.plugin.common.MethodChannel
  *   false without the overlay permission or when the start is refused;
  * - `stop`: hides the mascot and stops the service;
  * - `updateStyle {style, size?}`: updates the running mascot;
- * - `updateSize {size}`: changes the size (dp, 48..120) of the running mascot;
+ * - `updateSize {size}`: changes the size (dp, 36..120, 56 by default) of the
+ *   running mascot;
+ * - `setFullscreenHidden {hidden}`: hides the mascot while SwipeFlow itself
+ *   plays immersive fullscreen and brings it back afterwards (6.2.1+6043);
  * - `isRunning`: whether the service is alive in this process.
  */
 internal class FloatingMascotPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler {
@@ -86,6 +89,11 @@ internal class FloatingMascotPlugin : FlutterPlugin, ActivityAware, MethodChanne
             "updateSize" -> {
                 val size = call.argument<Number>("size")?.toFloat()
                 if (size != null) FloatingMascotService.updateSize(ctx, size)
+                result.success(null)
+            }
+            "setFullscreenHidden" -> {
+                val hidden = call.argument<Boolean>("hidden") ?: false
+                FloatingMascotService.setFullscreenHidden(hidden)
                 result.success(null)
             }
             "isRunning" -> result.success(FloatingMascotService.isRunning())

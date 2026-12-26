@@ -989,7 +989,7 @@
     "floating_mascot_permission_message": "Yüzen maskotun diğer uygulamaların üzerinde görünmesi için \"Diğer uygulamaların üzerinde göster\" izni gerekir. Sistem ayarlarından izin verip SwipeFlow'a dönün; otomatik olarak açılır.",
     "floating_mascot_permission_title": "Üstte gösterme izni gerekli",
     "floating_mascot_size": "Maskot boyutu",
-    "floating_mascot_size_desc": "Yüzen maskotun boyutunu değiştirmek için kaydırıcıyı sürükleyin (48–120)",
+    "floating_mascot_size_desc": "Yüzen maskotun boyutunu değiştirmek için kaydırıcıyı sürükleyin (36–120)",
     "floating_mascot_start_failed": "Maskot başlatılamadı. Üstte gösterme iznini kontrol edip tekrar deneyin.",
     "floating_mascot_style": "Maskot stili",
     "floating_mascot_style_cat": "Cam kulaklıklı kedi",

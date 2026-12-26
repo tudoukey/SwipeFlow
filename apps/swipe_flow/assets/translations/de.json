@@ -989,7 +989,7 @@
     "floating_mascot_permission_message": "Das schwebende Maskottchen benötigt die Berechtigung „Über anderen Apps anzeigen“, um über anderen Apps zu schweben. Aktiviere sie in den Systemeinstellungen und kehre zu SwipeFlow zurück; es wird automatisch eingeschaltet.",
     "floating_mascot_permission_title": "Berechtigung für Overlay benötigt",
     "floating_mascot_size": "Maskottchengröße",
-    "floating_mascot_size_desc": "Mit dem Schieberegler die Größe des schwebenden Maskottchens ändern (48–120)",
+    "floating_mascot_size_desc": "Mit dem Schieberegler die Größe des schwebenden Maskottchens ändern (36–120)",
     "floating_mascot_start_failed": "Das Maskottchen konnte nicht gestartet werden. Prüfe die Overlay-Berechtigung und versuche es erneut.",
     "floating_mascot_style": "Maskottchen-Stil",
     "floating_mascot_style_cat": "Katze mit Glas-Kopfhörern",

@@ -221,12 +221,13 @@ abstract final class _AppSettings {
     allowed: {'pink', 'cat', 'cycle'},
   );
 
-  /// Size of the floating overlay in dp (6.2.1+6038): 48..120, 72 by default.
+  /// Size of the floating overlay in dp (6.2.1+6038): 36..120, 56 by default
+  /// (6.2.1+6043 lowered the default from 72 and the minimum from 48).
   static const floatingMascotSize = IntSetting(
     'floatingMascotSize',
     section: 'app',
-    defaultValue: 72,
-    min: 48,
+    defaultValue: 56,
+    min: 36,
     max: 120,
   );
 

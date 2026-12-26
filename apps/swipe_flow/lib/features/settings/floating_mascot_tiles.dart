@@ -151,10 +151,10 @@ class FloatingMascotStyleTile extends ConsumerWidget {
   }
 }
 
-/// The mascot size under the style chips (6.2.1+6038): a slider from 48 to
-/// 120 dp in 4 dp steps (72 dp by default), greyed out while the switch is
-/// off. Dragging resizes the mascot that is showing right away; letting go
-/// saves the size.
+/// The mascot size under the style chips (6.2.1+6038): a slider from 36 to
+/// 120 dp in 4 dp steps (56 dp by default since 6.2.1+6043), greyed out while
+/// the switch is off. Dragging resizes the mascot that is showing right away;
+/// letting go saves the size.
 class FloatingMascotSizeTile extends ConsumerStatefulWidget {
   /// Creates the row.
   const new({required this.entry, super.key});

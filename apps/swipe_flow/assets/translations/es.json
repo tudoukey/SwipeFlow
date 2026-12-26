@@ -989,7 +989,7 @@
     "floating_mascot_permission_message": "La mascota flotante necesita el permiso «Mostrar sobre otras apps» para flotar sobre otras aplicaciones. Actívalo en los ajustes del sistema y vuelve a SwipeFlow; se activará automáticamente.",
     "floating_mascot_permission_title": "Se requiere permiso de superposición",
     "floating_mascot_size": "Tamaño de la mascota",
-    "floating_mascot_size_desc": "Arrastra el control para cambiar el tamaño de la mascota flotante (48–120)",
+    "floating_mascot_size_desc": "Arrastra el control para cambiar el tamaño de la mascota flotante (36–120)",
     "floating_mascot_start_failed": "No se pudo iniciar la mascota. Comprueba el permiso de superposición e inténtalo de nuevo.",
     "floating_mascot_style": "Estilo de mascota",
     "floating_mascot_style_cat": "Gato con auriculares de cristal",
