@@ -170,7 +170,7 @@ class UpdateDownloadService : Service() {
         // Recorder 20260906, Recorder alert 20260907 (tag record_alert:<id>),
         // Update progress 20260907, Update complete 20260908,
         // Offline progress 20260910, Offline complete 20260909,
-        // LiveAlerts 20261008 (tag live_alert:<key>), FloatingMascot 20261224.
+        // LiveAlerts 20261008 (tag live_alert:<key>).
         private const val DEFAULT_COMPLETE_TITLE = "下载完成，点击安装"
 
         private var instance: UpdateDownloadService? = null

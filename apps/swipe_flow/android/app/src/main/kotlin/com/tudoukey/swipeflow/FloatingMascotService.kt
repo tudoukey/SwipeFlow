@@ -4,14 +4,9 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.annotation.TargetApi
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
@@ -61,11 +56,12 @@ import kotlin.math.sin
  *   fullscreen video / games), or while SwipeFlow itself reports immersive
  *   fullscreen ([setFullscreenHidden]), and comes back when that ends. No
  *   extra permission is used.
- * - A silent `dataSync` foreground notification ("刷流悬浮挂件运行中") keeps
- *   the process alive while the user is in other apps; tapping it hides the
- *   mascot. Android 13+ without the notification permission still works (the
- *   notification is simply not shown); a refused foreground start never
- *   crashes the app.
+ * - Since 6.2.1+6045 it runs as a plain [Service] with no ongoing
+ *   notification (and no Android 15 `dataSync` six-hour quota). The system
+ *   may reclaim a backgrounded process after a long while away from
+ *   SwipeFlow; reopening SwipeFlow brings the mascot back. A start the
+ *   system refuses (background start restrictions) makes [show] return
+ *   false instead of crashing the app.
  *
  * Driven through [FloatingMascotPlugin]: [ACTION_SHOW], [ACTION_UPDATE]
  * (`style`, optional `size` in dp) and [ACTION_HIDE].
@@ -75,7 +71,6 @@ class FloatingMascotService : Service() {
     private var root: FrameLayout? = null
     private var image: ImageView? = null
     private var params: WindowManager.LayoutParams? = null
-    private var foregroundStarted = false
     private var closing = false
 
     private val handler = Handler(Looper.getMainLooper())
@@ -166,13 +161,9 @@ class FloatingMascotService : Service() {
                     return START_NOT_STICKY
                 }
                 if (!canDrawOverlays()) {
-                    // A startForegroundService() call must still see startForeground()
-                    // before the service leaves, or Android complains.
-                    startForegroundCompat()
                     hideNow()
                     return START_NOT_STICKY
                 }
-                startForegroundCompat()
                 val requestedSize = if (data.hasExtra(EXTRA_SIZE)) {
                     data.getFloatExtra(EXTRA_SIZE, sizeDp).coerceIn(MIN_SIZE_DP, MAX_SIZE_DP)
                 } else {
@@ -218,13 +209,6 @@ class FloatingMascotService : Service() {
         }
         updateFullscreenHidden()
         clampToScreen()
-    }
-
-    @TargetApi(35)
-    override fun onTimeout(startId: Int, fgsType: Int) {
-        // Android 15+: a dataSync foreground service has a 6-hour budget;
-        // stop it cleanly so the system does not throw.
-        hideNow()
     }
 
     override fun onDestroy() {
@@ -830,66 +814,6 @@ class FloatingMascotService : Service() {
         prefs().edit().putInt(PREF_X, x).putInt(PREF_Y, y).apply()
     }
 
-    private fun startForegroundCompat() {
-        if (foregroundStarted || closing) return
-        val notification = buildNotification()
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
-            }
-            foregroundStarted = true
-        } catch (_: Exception) {
-            // Notification refused or foreground start restricted: the overlay
-            // still shows as long as the process lives.
-        }
-    }
-
-    private fun stopForegroundCompat() {
-        if (!foregroundStarted) return
-        foregroundStarted = false
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-            } else {
-                @Suppress("DEPRECATION")
-                stopForeground(true)
-            }
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun buildNotification(): Notification {
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        if (manager != null && manager.getNotificationChannel(CHANNEL_ID) == null) {
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "桌面动态挂件", NotificationManager.IMPORTANCE_MIN).apply {
-                    description = "刷流桌面动态悬浮挂件运行中"
-                    setSound(null, null)
-                    enableVibration(false)
-                    setShowBadge(false)
-                },
-            )
-        }
-        val hide = PendingIntent.getService(
-            this,
-            0,
-            Intent(this, FloatingMascotService::class.java).setAction(ACTION_HIDE),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_playback)
-            .setContentTitle("刷流悬浮挂件运行中")
-            .setContentText("点按关闭")
-            .setContentIntent(hide)
-            .setOngoing(true)
-            .setShowWhen(false)
-            .setOnlyAlertOnce(true)
-            .setCategory(Notification.CATEGORY_SERVICE)
-            .build()
-    }
-
     private fun hideNow() {
         cleanup()
         stopSelf()
@@ -935,12 +859,6 @@ class FloatingMascotService : Service() {
             } catch (_: Exception) {
             }
         }
-        stopForegroundCompat()
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        try {
-            manager?.cancel(NOTIFICATION_ID)
-        } catch (_: Exception) {
-        }
         if (instance === this) instance = null
     }
 
@@ -960,9 +878,6 @@ class FloatingMascotService : Service() {
         private const val PREF_SIZE_DP = "size_dp"
         private const val PREF_X = "x"
         private const val PREF_Y = "y"
-
-        private const val CHANNEL_ID = "swipe_flow_mascot"
-        private const val NOTIFICATION_ID = 20261224
 
         private const val DEFAULT_SIZE_DP = 56f
         private const val MIN_SIZE_DP = 36f
@@ -1021,8 +936,9 @@ class FloatingMascotService : Service() {
 
         /**
          * Shows the mascot with [style] (or updates the running one, without
-         * starting a second foreground service); [sizeDp] changes the visual
-         * size when given. Returns whether the start was accepted.
+         * starting a second service); [sizeDp] changes the visual size when
+         * given. Returns whether the start was accepted (a plain [Service]
+         * start that Android's background restrictions refuse returns false).
          */
         fun show(context: Context, style: String, sizeDp: Float? = null): Boolean {
             val running = instance != null
@@ -1031,11 +947,7 @@ class FloatingMascotService : Service() {
                 .putExtra(EXTRA_STYLE, normalizeStyle(style))
             if (sizeDp != null) intent.putExtra(EXTRA_SIZE, sizeDp.coerceIn(MIN_SIZE_DP, MAX_SIZE_DP))
             return try {
-                if (!running && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(intent)
-                } else {
-                    context.startService(intent)
-                }
+                context.startService(intent)
                 true
             } catch (_: Exception) {
                 false

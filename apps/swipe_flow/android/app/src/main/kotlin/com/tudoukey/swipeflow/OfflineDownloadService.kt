@@ -150,7 +150,7 @@ class OfflineDownloadService : Service() {
         // Recorder 20260906, Recorder alert 20260907 (tag record_alert:<id>),
         // Update progress 20260907, Update complete 20260908,
         // Offline progress 20260910, Offline complete 20260909,
-        // LiveAlerts 20261008 (tag live_alert:<key>), FloatingMascot 20261224.
+        // LiveAlerts 20261008 (tag live_alert:<key>).
         private const val WAKE_LOCK_TIMEOUT_MS = 6L * 60L * 60L * 1000L
 
         fun start(context: Context, title: String, percent: Int) {
