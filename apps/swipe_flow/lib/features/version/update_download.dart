@@ -13,10 +13,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:swipe_flow/app/downloads.dart';
 import 'package:swipe_flow/app/services.dart';
-import 'package:swipe_flow/features/version/download_directory_dialog.dart';
 import 'package:swipe_flow/features/version/update_cleanup.dart';
 import 'package:swipe_flow/i18n/i18n.dart';
-import 'package:swipe_flow/platform/plugins.dart' show pickDownloadDirectory;
 import 'package:swipe_flow/platform/system_access.dart';
 import 'package:swipe_flow/platform/system_permissions.dart';
 import 'package:swipe_flow/routes/app_navigator.dart';
@@ -28,15 +26,12 @@ import 'package:swipe_flow/shared/version/update_feed.dart';
 /// What the update download uses (replaced in tests): the downloader over
 /// the app's HTTP client, the folder, and how a finished file is opened.
 final class UpdateDownloadTools {
-  /// Creates the tools; without [settings] the download folder is not asked
-  /// for.
+  /// Creates the tools.
   const new({
     required this.downloader,
     required this.folder,
     this.pickFastest = true,
     this.settings,
-    this.defaultFolder,
-    this.pickFolder,
     this.legacyFolders,
   });
 
@@ -50,15 +45,8 @@ final class UpdateDownloadTools {
   /// Whether the fastest mirror is raced for first (off in tests).
   final bool pickFastest;
 
-  /// Where the folder choice is kept ([Settings.downloadDirectoryPath],
-  /// [Settings.downloadDirectoryDecisionMade]).
+  /// Where notification preferences are kept ([Settings.updateDownloadNotification]).
   final SettingsStore? settings;
-
-  /// The platform's default folder.
-  final Future<Directory> Function()? defaultFolder;
-
-  /// The system folder picker; null where there is none.
-  final Future<String?> Function()? pickFolder;
 
   /// Older folders where update APKs may already exist (public
   /// `Download/SwipeFlow`, a custom folder): checked only to reuse a verified
@@ -73,8 +61,6 @@ final Provider<UpdateDownloadTools> updateDownloadToolsProvider = Provider((ref)
     downloader: FileDownloader(services.http, site: 'update'),
     folder: () => defaultUpdateApkDirectory(dataRoot: services.dataRoot),
     settings: services.store.settings,
-    defaultFolder: () => defaultDownloadDirectory(dataRoot: services.dataRoot),
-    pickFolder: pickDownloadDirectory,
     legacyFolders: () => legacyUpdateApkDirectories(
       dataRoot: services.dataRoot,
       customPath: services.store.settings.get(Settings.downloadDirectoryPath),
@@ -364,55 +350,6 @@ Future<void> _openTaskDialog(BuildContext context, UpdateDownloadTask task) asyn
     );
   } finally {
     if (identical(_dialogTask, task)) _dialogTask = null;
-  }
-}
-
-/// Makes sure the download has a folder (3.x `_ensureDownloadDirectorySelected`):
-/// asks when the chosen folder is gone or not writable, or when the user
-/// never answered and the default folder does not exist yet. "使用默认目录"
-/// remembers the default; "选择目录" opens the system picker; cancelling
-/// either cancels the download with "未选择下载目录，已取消下载". Whether to go on.
-Future<bool> ensureDownloadDirectory(BuildContext context, UpdateDownloadTools tools) async {
-  final settings = tools.settings;
-  final defaultFolder = tools.defaultFolder;
-  if (settings == null || defaultFolder == null) return true;
-  final custom = settings.get(Settings.downloadDirectoryPath).trim();
-  final bool ask;
-  if (custom.isNotEmpty) {
-    ask = !Directory(custom).existsSync() || !await canWriteDirectory(Directory(custom));
-  } else {
-    ask = !settings.get(Settings.downloadDirectoryDecisionMade) && !(await defaultFolder()).existsSync();
-  }
-  if (!ask) return true;
-  final defaultPath = (await defaultFolder()).path;
-  if (!context.mounted) return false;
-  final pick = tools.pickFolder;
-  final choice = await showDownloadDirectoryDialog(context, defaultPath: defaultPath, canPick: pick != null);
-  switch (choice) {
-    case null:
-      AppNavigator.toast(i18n('download_directory_not_selected'));
-      return false;
-    case DownloadDirectoryChoice.useDefault:
-      await settings.setAll({Settings.downloadDirectoryPath: '', Settings.downloadDirectoryDecisionMade: true});
-      return true;
-    case DownloadDirectoryChoice.pick:
-      String? picked;
-      try {
-        picked = await pick?.call();
-      } on Object {
-        picked = null;
-      }
-      if (picked == null || picked.trim().isEmpty) {
-        AppNavigator.toast(i18n('download_directory_not_selected'));
-        return false;
-      }
-      await settings.setAll({
-        Settings.downloadDirectoryPath: picked.trim(),
-        Settings.downloadDirectoryDecisionMade: true,
-      });
-      if (await canWriteDirectory(Directory(picked.trim()))) return true;
-      AppNavigator.toast(i18n('download_directory_permission_hint'));
-      return false;
   }
 }
 

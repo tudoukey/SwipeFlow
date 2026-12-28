@@ -302,6 +302,14 @@ const keptUnusedKeys = {
   'room_playback_timer', // the timer's old title (B07 made it a panel titled otherwise)
   'user_not_found', // 3.x's missing user
   'videofit_scaleDown', // one of 3.x's four one-language keys
+  // The download folder dialog was removed in 6.2.1+6044 (updates create
+  // their own folder); the 3.x labels stay in the tables.
+  'download_directory_prompt_title',
+  'download_directory_prompt_message',
+  'download_directory_default_path',
+  'download_directory_use_default',
+  'download_directory_choose',
+  'download_directory_not_selected',
 };
 
 Iterable<LiveRestriction> get _restrictions => LiveRestriction.values.where((r) => r != LiveRestriction.none);

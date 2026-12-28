@@ -175,32 +175,15 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('issue 70: remote opens sources and dismisses a nested source dialog', (tester) async {
+  testWidgets('issue 70: remote shows the single canonical source and Back returns to about', (tester) async {
     final feed = _Feed()..snapshot = _newer();
     final router = await _pump(tester, feed);
     unawaited(router.push<void>(RoutePath.kVersionPage));
     await tester.pumpAndSettle();
-    final install = find.byKey(ValueKey('version-download-${_file.name}'));
-    final sources = find.byKey(ValueKey('version-sources-${_file.name}'));
-    expect(_focused(tester, sources), isTrue);
-    await _press(tester, LogicalKeyboardKey.arrowUp);
-    expect(_focused(tester, install), isTrue);
-    await _press(tester, LogicalKeyboardKey.arrowDown);
-    expect(_focused(tester, sources), isTrue);
-    await _press(tester, LogicalKeyboardKey.select);
-    await _press(tester, LogicalKeyboardKey.arrowDown);
-    final source = find.byKey(ValueKey('version-source-${_file.name}-0'));
-    expect(_focused(tester, source), isTrue);
-    await _press(tester, LogicalKeyboardKey.select);
-    expect(find.byKey(const ValueKey('version-source-dialog')), findsOneWidget);
-    expect(
-      _focused(tester, find.byKey(const ValueKey('version-source-download'))),
-      isTrue,
-      reason: 'issue 132: opening the source dialog already focuses a visible action',
-    );
-    await _press(tester, LogicalKeyboardKey.escape);
-    expect(find.byKey(const ValueKey('version-source-dialog')), findsNothing);
-    expect(_focused(tester, source), isTrue);
+    expect(find.byKey(ValueKey('version-download-${_file.name}')), findsOneWidget);
+    // One canonical source: the old "选择下载源" fold is not shown.
+    expect(find.byKey(ValueKey('version-sources-${_file.name}')), findsNothing);
+    expect(find.byKey(ValueKey('version-source-${_file.name}-0')), findsNothing);
     await _press(tester, LogicalKeyboardKey.escape);
     expect(find.byKey(const ValueKey('about-online-update')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());

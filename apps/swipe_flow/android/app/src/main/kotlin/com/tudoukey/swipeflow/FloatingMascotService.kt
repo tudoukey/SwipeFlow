@@ -97,6 +97,7 @@ class FloatingMascotService : Service() {
     private var tiltAnimator: ValueAnimator? = null
     private var bounceAnimator: ValueAnimator? = null
     private var snapAnimator: ValueAnimator? = null
+    private var snapTargetSide = 0
     private var peekAnimator: ValueAnimator? = null
     private var switchFadeOut: ValueAnimator? = null
     private var switchFadeIn: ValueAnimator? = null
@@ -557,6 +558,7 @@ class FloatingMascotService : Service() {
                     dragging = true
                     wokeFromPeek = false
                     edgeSide = 0
+                    snapTargetSide = 0
                     peeking = false
                     cancelPeekAnimator()
                     peekFraction = 0f
@@ -577,6 +579,11 @@ class FloatingMascotService : Service() {
                     dragging = false
                     snapToEdge()
                 } else {
+                    if (snapTargetSide != 0) {
+                        // A tap stopped a snap on its way to the edge: finish
+                        // the trip so the mascot never rests or peeks halfway.
+                        settleToEdge(snapTargetSide)
+                    }
                     val now = SystemClock.uptimeMillis()
                     if (lastTapUp != 0L && now - lastTapUp <= DOUBLE_TAP_MS) {
                         lastTapUp = 0L
@@ -604,6 +611,8 @@ class FloatingMascotService : Service() {
                 if (dragging) {
                     dragging = false
                     snapToEdge()
+                } else if (snapTargetSide != 0) {
+                    settleToEdge(snapTargetSide)
                 }
                 handler.removeCallbacks(singleTapRunnable)
                 wokeFromPeek = false
@@ -623,10 +632,12 @@ class FloatingMascotService : Service() {
         val fromX = layout.x
         val fromY = layout.y
         edgeSide = targetSide
+        snapTargetSide = targetSide
         peeking = false
         cancelPeekAnimator()
         peekFraction = 0f
         applyTransform()
+        handler.removeCallbacks(peekRunnable)
         cancelSnap()
         snapAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = SNAP_DURATION_MS
@@ -641,6 +652,7 @@ class FloatingMascotService : Service() {
                 override fun onAnimationEnd(animation: Animator) {
                     if (closing || snapAnimator !== animation) return
                     snapAnimator = null
+                    snapTargetSide = 0
                     layout.x = targetX
                     layout.y = targetY
                     windowManager?.updateViewLayout(view, layout)
@@ -652,10 +664,12 @@ class FloatingMascotService : Service() {
         }
     }
 
-    private fun cancelSnap() {
-        val snapping = snapAnimator
+    /** Stops a running snap; true when one was in flight. */
+    private fun cancelSnap(): Boolean {
+        val snapping = snapAnimator ?: return false
         snapAnimator = null
-        snapping?.cancel()
+        snapping.cancel()
+        return true
     }
 
     private fun edgeSideFor(x: Int, maxX: Int): Int = when {
@@ -664,13 +678,19 @@ class FloatingMascotService : Service() {
         else -> 0
     }
 
-    /** Pins the window to its resting side edge (after a rotation or resize). */
-    private fun settleToEdge() {
+    /** Pins the window to its resting side edge (after a rotation, resize or
+     * interrupted snap); [forcedSide] overrides the side the centre suggests. */
+    private fun settleToEdge(forcedSide: Int = 0) {
         val view = root ?: return
         val layout = params ?: return
         val (screenW, screenH) = screenSize()
-        val side = if (layout.x + layout.width / 2 < screenW / 2) -1 else 1
+        val side = if (forcedSide != 0) {
+            forcedSide
+        } else {
+            if (layout.x + layout.width / 2 < screenW / 2) -1 else 1
+        }
         edgeSide = side
+        snapTargetSide = 0
         layout.x = if (side < 0) 0 else max(0, screenW - layout.width)
         layout.y = layout.y.coerceIn(0, max(0, screenH - layout.height))
         windowManager?.updateViewLayout(view, layout)
@@ -710,9 +730,11 @@ class FloatingMascotService : Service() {
         hiddenForFullscreen = hide
         val view = root ?: return
         if (hide) {
-            val wasSnapping = snapAnimator != null
-            cancelSnap()
-            if (wasSnapping) settleToEdge()
+            // An interrupted snap finishes at the edge it was heading to, not
+            // the half its frozen centre happens to be in.
+            val targetSide = snapTargetSide
+            val wasSnapping = cancelSnap()
+            if (wasSnapping) settleToEdge(targetSide)
             cancelPeekAnimator()
             handler.removeCallbacks(peekRunnable)
             handler.removeCallbacks(singleTapRunnable)
@@ -739,15 +761,33 @@ class FloatingMascotService : Service() {
 
     // ---- Edge peek (6.2.1+6043) ----
 
+    private fun isAtEdge(): Boolean {
+        val layout = params ?: return false
+        val (screenW, _) = screenSize()
+        val maxX = max(0, screenW - layout.width)
+        return when (edgeSide) {
+            -1 -> layout.x <= 0
+            1 -> layout.x >= maxX
+            else -> false
+        }
+    }
+
     private fun scheduleEdgePeek(delayMs: Long = PEEK_DELAY_MS) {
         handler.removeCallbacks(peekRunnable)
         if (closing || hiddenForFullscreen || dragging || edgeSide == 0) return
+        // A snap in flight schedules the peek itself once it lands.
+        if (snapAnimator != null) return
+        // If an interrupted snap left the mascot off its edge, finish that
+        // trip first: never peek from the middle of the screen.
+        if (!isAtEdge()) settleToEdge(if (snapTargetSide != 0) snapTargetSide else edgeSide)
         handler.postDelayed(peekRunnable, delayMs)
     }
 
     private fun startPeek() {
         if (closing || hiddenForFullscreen || dragging || edgeSide == 0) return
+        if (snapAnimator != null) return
         if (peeking) return
+        if (!isAtEdge()) settleToEdge(if (snapTargetSide != 0) snapTargetSide else edgeSide)
         peeking = true
         animatePeek(1f, PEEK_ANIM_MS)
     }
@@ -873,6 +913,7 @@ class FloatingMascotService : Service() {
         peekFraction = 0f
         peeking = false
         edgeSide = 0
+        snapTargetSide = 0
         wokeFromPeek = false
         hiddenForFullscreen = false
         statusBarVisible = null

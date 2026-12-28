@@ -515,11 +515,20 @@ class _EpisodeViewState extends ConsumerState<_EpisodeView> {
   String? _error;
   bool _opening = false;
 
+  /// The last [FeedFullscreen.pauseRequested] value this page saw: resume
+  /// only when the hold is released, never on the feed's other notifications.
+  bool _pauseHeld = false;
+
+  /// A quality picked while [_opening] was still in flight: opened once that
+  /// one settles instead of being dropped silently.
+  String? _pendingQuality;
+
   HgEpisode get _episode => widget.detail.episodes[widget.position];
 
   @override
   void initState() {
     super.initState();
+    _pauseHeld = widget.fullscreen.pauseRequested;
     widget.fullscreen.addListener(_onFullscreenSignal);
     if (widget.active) unawaited(_open());
   }
@@ -530,9 +539,19 @@ class _EpisodeViewState extends ConsumerState<_EpisodeView> {
     if (widget.fullscreen.stopRequested) {
       _stopNow();
     } else if (widget.fullscreen.pauseRequested) {
-      unawaited(_session?.pause() ?? Future<void>.value());
-    } else if (widget.active && !_stopped) {
-      unawaited(_session?.resume() ?? Future<void>.value());
+      if (!_pauseHeld) {
+        _pauseHeld = true;
+        unawaited(_session?.pause() ?? Future<void>.value());
+      }
+    } else if (_pauseHeld) {
+      // Resume exactly once, when the pause hold ends (a page covering the
+      // feed closed). FeedFullscreen notifies on every overlay change (lock,
+      // enter, controls hiding after 3 s); treating those as resume restarted
+      // a video the user had just paused.
+      _pauseHeld = false;
+      if (widget.active && !_stopped) {
+        unawaited(_session?.resume() ?? Future<void>.value());
+      }
     }
   }
 
@@ -541,6 +560,8 @@ class _EpisodeViewState extends ConsumerState<_EpisodeView> {
   void _stopNow() {
     if (_stopped) return;
     _stopped = true;
+    _pendingQuality = null;
+    _pauseHeld = false;
     final session = _session;
     _session = null;
     if (session != null) {
@@ -566,7 +587,13 @@ class _EpisodeViewState extends ConsumerState<_EpisodeView> {
   }
 
   Future<void> _open({String quality = ''}) async {
-    if (_opening || _stopped) return;
+    if (_opening) {
+      // Picking another quality while an open is still in flight: remember
+      // the latest choice and open it as soon as this one settles.
+      if (quality.isNotEmpty && !_stopped) _pendingQuality = quality;
+      return;
+    }
+    if (_stopped) return;
     _opening = true;
     if (_error != null && mounted) setState(() => _error = null);
     final client = ref.read(hongguoGatewayProvider);
@@ -613,16 +640,28 @@ class _EpisodeViewState extends ConsumerState<_EpisodeView> {
           widget.onCompleted?.call();
         }
       });
-      await session.open(
-        PlaybackRequest(
-          site: 'hongguo',
-          plan: PlaybackPlan.of(LivePlayUrlResolution.lines([LivePlayLine(playback.proxyUrl)]), onDemand: true),
-        ),
-      );
+      try {
+        await session.open(
+          PlaybackRequest(
+            site: 'hongguo',
+            plan: PlaybackPlan.of(LivePlayUrlResolution.lines([LivePlayLine(playback.proxyUrl)]), onDemand: true),
+          ),
+        );
+      } on Object {
+        // The open failed: the route was never adopted, so release it here
+        // instead of leaking a bridge slot.
+        unawaited(client.releaseStream(playback.routeId).catchError((Object _) {}));
+        rethrow;
+      }
+      if (!mounted || _stopped) {
+        // The page went away while the session was opening; _playback was
+        // never updated to the new route, so release it now.
+        unawaited(client.releaseStream(playback.routeId).catchError((Object _) {}));
+        return;
+      }
       if (previous != null && previous.routeId != playback.routeId) {
         unawaited(client.releaseStream(previous.routeId).catchError((Object _) {}));
       }
-      if (!mounted) return;
       setState(() {
         _playback = playback;
         _quality = playback.quality;
@@ -641,6 +680,11 @@ class _EpisodeViewState extends ConsumerState<_EpisodeView> {
       }
     } finally {
       _opening = false;
+      final pending = _pendingQuality;
+      _pendingQuality = null;
+      if (pending != null && mounted && !_stopped) {
+        unawaited(_open(quality: pending));
+      }
     }
   }
 

@@ -25,6 +25,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
   List<DownloadTask> _tasks = const [];
   int _usage = 0;
   StreamSubscription<List<DownloadTask>>? _subscription;
+  Timer? _usageTimer;
 
   DownloadEngine get _engine => ref.read(offlineDownloadsProvider);
 
@@ -35,7 +36,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
     _subscription = _engine.changes.listen((tasks) {
       if (!mounted) return;
       setState(() => _tasks = tasks);
-      unawaited(_refreshUsage());
+      _scheduleUsageRefresh();
     });
     unawaited(
       _engine.init().then((_) {
@@ -47,8 +48,19 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
 
   @override
   void dispose() {
+    _usageTimer?.cancel();
     unawaited(_subscription?.cancel());
     super.dispose();
+  }
+
+  /// Coalesces the disk-usage rescan (which stats every file and .part on
+  /// disk) instead of running it for every progress event.
+  void _scheduleUsageRefresh() {
+    if (_usageTimer != null) return;
+    _usageTimer = Timer(const Duration(milliseconds: 500), () {
+      _usageTimer = null;
+      if (mounted) unawaited(_refreshUsage());
+    });
   }
 
   Future<void> _refreshUsage() async {

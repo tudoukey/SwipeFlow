@@ -1,5 +1,6 @@
 package com.tudoukey.swipeflow
 
+import android.annotation.TargetApi
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -52,6 +53,19 @@ class UpdateDownloadService : Service() {
     override fun onDestroy() {
         if (instance === this) instance = null
         super.onDestroy()
+    }
+
+    // Android 15-17 limit background data-sync services to six hours a day and
+    // require a prompt stop here; the partial .part file stays for the next
+    // resume.
+    @TargetApi(35)
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopForegroundCompat()
+        try {
+            stopSelf()
+        } catch (_: Exception) {
+            // Already stopping.
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -152,6 +166,11 @@ class UpdateDownloadService : Service() {
         private const val DONE_CHANNEL_ID = "swipe_flow_update_download_done"
         private const val NOTIFICATION_ID = 20260907
         private const val COMPLETE_NOTIFICATION_ID = 20260908
+        // Notification ids in use (untagged notices share one namespace):
+        // Recorder 20260906, Recorder alert 20260907 (tag record_alert:<id>),
+        // Update progress 20260907, Update complete 20260908,
+        // Offline progress 20260910, Offline complete 20260909,
+        // LiveAlerts 20261008 (tag live_alert:<key>), FloatingMascot 20261224.
         private const val DEFAULT_COMPLETE_TITLE = "下载完成，点击安装"
 
         private var instance: UpdateDownloadService? = null

@@ -283,14 +283,12 @@ Future<_DownloadLaunch> _showUpdateDownload(
   return launch;
 }
 
-UpdateDownloadTools _tools(LiveHttp http, Directory folder, {SettingsStore? settings, Directory? fallback}) =>
+UpdateDownloadTools _tools(LiveHttp http, Directory folder, {SettingsStore? settings}) =>
     UpdateDownloadTools(
       downloader: FileDownloader(http),
       folder: () async => folder,
       pickFastest: false,
       settings: settings,
-      defaultFolder: fallback == null ? null : () async => fallback,
-      pickFolder: () async => null,
     );
 
 Directory _temp() {
@@ -1144,7 +1142,7 @@ void main() {
         tester,
         overrides: [
           updateDownloadToolsProvider.overrideWith(
-            (ref) => _tools(http, missing, settings: ref.watch(appServicesProvider).store.settings, fallback: missing),
+            (ref) => _tools(http, missing, settings: ref.watch(appServicesProvider).store.settings),
           ),
         ],
       );
@@ -1160,7 +1158,6 @@ void main() {
       await _until(tester, () => find.byKey(const ValueKey('update-download-dialog')).evaluate().isNotEmpty);
       expect(find.byKey(const ValueKey('download-directory-dialog')), findsNothing);
       expect(missing.existsSync(), isTrue);
-      expect(settings.get(Settings.downloadDirectoryDecisionMade), isFalse);
       expect(settings.get(Settings.downloadDirectoryPath), '');
       // Dismiss before the test binding unmounts its Navigator. This observes
       // the public route lifetime, not completion of every cancelled file op.

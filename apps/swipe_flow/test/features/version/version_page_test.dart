@@ -248,15 +248,9 @@ void main() {
     expect(downloadSources('https://user:pw@github.com/a.apk', githubOrigin: false), isEmpty);
   });
 
-  testWidgets('shows a newer version, its packages and notes, and copies a source', (tester) async {
-    final copied = <String>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
-      return null;
-    });
-    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+  testWidgets('shows a newer version, its packages and notes, without a source fold', (tester) async {
     final feed = _FakeFeed(info: _newer(), history: _historyWith9());
-    final (_, toasts) = await _pump(tester, const VersionPage(route: RouteArgs(RoutePath.kVersionPage)), feed);
+    await _pump(tester, const VersionPage(route: RouteArgs(RoutePath.kVersionPage)), feed);
     expect(find.byKey(const ValueKey('version-newer')), findsOneWidget);
     expect(find.text('发现新版本: v9.0.0'), findsOneWidget);
     expect(find.text('当前 v$appVersion'), findsOneWidget);
@@ -268,24 +262,11 @@ void main() {
     expect(updateScroll.controller, isNull);
     expect(find.byType(KeyboardScrollArea), findsNothing);
 
-    // The canonical source remains folded under "选择下载源" (U.12b c7).
-    final first = find.byKey(
-      ValueKey('version-source-SwipeFlow-9.0.0-$_offeredBuild-android-arm64-v8a-release.apk-0'),
-    );
-    expect(first, findsNothing);
-    final sources = find.byKey(
-      ValueKey('version-sources-SwipeFlow-9.0.0-$_offeredBuild-android-arm64-v8a-release.apk'),
-    );
-    await tester.ensureVisible(sources);
-    await tester.tap(sources);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(first);
-    await tester.tap(first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('version-source-copy')));
-    await tester.pumpAndSettle();
-    expect(copied.single, startsWith('https://github.com/tudoukey/SwipeFlow/releases/download/'));
-    expect(toasts.last, '已复制到剪贴板');
+    // One canonical source: the old "选择下载源（1 个）" fold is not shown.
+    final arm64 = 'SwipeFlow-9.0.0-$_offeredBuild-android-arm64-v8a-release.apk';
+    expect(find.byKey(ValueKey('version-download-$arm64')), findsOneWidget);
+    expect(find.byKey(ValueKey('version-sources-$arm64')), findsNothing);
+    expect(find.byKey(ValueKey('version-source-$arm64-0')), findsNothing);
   });
 
   testWidgets('downloads a package in the app and opens the installer', (tester) async {
@@ -529,13 +510,7 @@ void main() {
       expect(find.byKey(const ValueKey('version-last-known')), findsOneWidget);
     });
 
-    testWidgets('packages: name · size, "本机", "下载并安装" on the right, sources folded (c7, c8)', (tester) async {
-      final copied = <String>[];
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
-        return null;
-      });
-      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    testWidgets('packages: name · size, "本机", "下载并安装" on the right, no source fold (c7, c8)', (tester) async {
       await _pump(
         tester,
         const VersionPage(route: RouteArgs(RoutePath.kVersionPage)),
@@ -560,30 +535,10 @@ void main() {
       expect(find.byKey(ValueKey('version-native-$arm32')), findsOneWidget);
       expect(find.byKey(ValueKey('version-native-$arm64')), findsNothing);
       expect(find.text('本机'), findsOneWidget);
-      // One canonical source per package, still folded.
-      expect(find.text('选择下载源（1 个）'), findsNWidgets(3));
+      // One canonical source per package: no "选择下载源（1 个）" fold.
+      expect(find.text('选择下载源（1 个）'), findsNothing);
+      expect(find.byKey(ValueKey('version-sources-$arm64')), findsNothing);
       expect(find.byKey(ValueKey('version-source-$arm64-0')), findsNothing);
-      await tester.tap(find.byKey(ValueKey('version-sources-$arm64')));
-      await tester.pumpAndSettle();
-      expect(find.text('下载源 1'), findsNothing);
-      expect(find.text('GitHub 官方源'), findsOneWidget);
-      await tester.tap(find.byKey(ValueKey('version-source-$arm64-0')));
-      await tester.pumpAndSettle();
-      // The source dialog: package and official source, the file, then the
-      // three ways in order, "取消" at the bottom.
-      expect(find.text('ARM64 (64位) · GitHub 官方源'), findsOneWidget);
-      expect(find.text(arm64), findsOneWidget);
-      final ways = [
-        for (final key in ['version-source-download', 'version-source-browser', 'version-source-copy'])
-          tester.getTopLeft(find.byKey(ValueKey(key))).dy,
-      ];
-      expect(ways, [...ways]..sort());
-      expect(find.text('在应用内下载'), findsOneWidget);
-      expect(find.text('在浏览器中下载'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('version-source-cancel')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('version-source-dialog')), findsNothing);
-      expect(copied, isEmpty);
     });
 
     testWidgets('the version page is at most 720 wide on a wide window and a landscape phone', (tester) async {

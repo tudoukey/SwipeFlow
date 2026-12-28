@@ -310,16 +310,6 @@ abstract final class _SourcesWindowSettings {
     scope: SettingScope.internal,
   );
 
-  /// Whether the user answered the download folder prompt (3.x
-  /// `CacheController.downloadDirectoryDecisionPrefKey`): with it, an empty
-  /// [downloadDirectoryPath] means the default folder without asking.
-  static const downloadDirectoryDecisionMade = BoolSetting(
-    'downloadDirectoryDecisionMade',
-    section: 'cache',
-    defaultValue: false,
-    scope: SettingScope.internal,
-  );
-
   /// Push background update download progress (percentage and transferred
   /// size) and completion to Android's notification bar. On by default;
   /// off downloads without the foreground-service notification.
@@ -378,7 +368,6 @@ abstract final class _SourcesWindowSettings {
     webdavAutoBackupKeep,
     webdavAutoBackupIncludeAccounts,
     downloadDirectoryPath,
-    downloadDirectoryDecisionMade,
     updateDownloadNotification,
   ];
 }

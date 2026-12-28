@@ -1039,9 +1039,6 @@ abstract final class Settings {
   /// Where update packages are downloaded (3.x `CacheController`'s `downloadDirectoryPath`).
   static const StringSetting downloadDirectoryPath = _SourcesWindowSettings.downloadDirectoryPath;
 
-  /// Whether the user answered the download folder prompt (3.x `CacheController.downloadDirectoryDecisionPrefKey`).
-  static const BoolSetting downloadDirectoryDecisionMade = _SourcesWindowSettings.downloadDirectoryDecisionMade;
-
   /// Push background update download progress and completion to the notification bar (Android).
   static const BoolSetting updateDownloadNotification = _SourcesWindowSettings.updateDownloadNotification;
 

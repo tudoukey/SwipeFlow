@@ -302,6 +302,13 @@ final class DownloadEngine {
   final Map<String, Future<void>> _runs = {};
   final Set<String> _removed = {};
   final StreamController<List<DownloadTask>> _changes = StreamController.broadcast();
+
+  /// Unpersisted chunk progress is throttled: one change event at most every
+  /// [_progressEmitInterval] or [_progressEmitBytes] per task, so a 64 KB
+  /// chunk loop no longer rebuilds the download page and stats files per chunk.
+  static const Duration _progressEmitInterval = Duration(milliseconds: 200);
+  static const int _progressEmitBytes = 256 * 1024;
+  final Map<String, ({int bytes, int atMs})> _lastProgressEmit = {};
   var _initialised = false;
   Future<void>? _initializing;
   var _disposed = false;
@@ -405,6 +412,7 @@ final class DownloadEngine {
     final task = _tasks[id];
     if (task == null) return;
     _removed.add(id);
+    _lastProgressEmit.remove(id);
     if (task.status == DownloadStatus.running) {
       _running[id]?.cancel();
       await _runs[id];
@@ -455,9 +463,29 @@ final class DownloadEngine {
 
   Future<void> _put(DownloadTask task, {bool persist = false}) async {
     if (_removed.contains(task.id)) return;
+    final previous = _tasks[task.id];
     _tasks[task.id] = task;
-    _emit();
-    if (persist) await store.save(task);
+    if (persist) {
+      _lastProgressEmit.remove(task.id);
+      _emit();
+      await store.save(task);
+      return;
+    }
+    // Progress-only update: emit on the first change, a state change, a
+    // backward jump (restart), or once the throttle window or byte step opens;
+    // the task map itself always holds the latest bytes.
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final last = _lastProgressEmit[task.id];
+    final changedState = previous != null && previous.status != task.status;
+    final bytes = task.downloadedBytes;
+    if (last == null ||
+        changedState ||
+        now - last.atMs >= _progressEmitInterval.inMilliseconds ||
+        bytes - last.bytes >= _progressEmitBytes ||
+        bytes < last.bytes) {
+      _lastProgressEmit[task.id] = (bytes: bytes, atMs: now);
+      _emit();
+    }
   }
 
   void _pump() {

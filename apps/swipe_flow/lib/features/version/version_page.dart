@@ -478,17 +478,18 @@ class _PackageState extends State<_Package> {
                     ],
                   ),
           ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton.icon(
-              key: ValueKey('version-sources-${file.name}'),
-              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              onPressed: () => setState(() => _open = !_open),
-              icon: Icon(_open ? AppIcons.foldUp : AppIcons.dropDown, size: 20),
-              label: Text(i18n('update_choose_source', args: {'count': '${widget.sources.length}'})),
+          if (widget.sources.length > 1)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                key: ValueKey('version-sources-${file.name}'),
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: () => setState(() => _open = !_open),
+                icon: Icon(_open ? AppIcons.foldUp : AppIcons.dropDown, size: 20),
+                label: Text(i18n('update_choose_source', args: {'count': '${widget.sources.length}'})),
+              ),
             ),
-          ),
-          if (_open)
+          if (_open && widget.sources.length > 1)
             LayoutBuilder(
               builder: (context, constraints) {
                 final width = constraints.maxWidth;

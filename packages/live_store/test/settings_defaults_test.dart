@@ -211,7 +211,6 @@ const Map<String, Object> v3Defaults = {
   'backupDirectory': '',
   'backupContents': 'settings',
   'downloadDirectoryPath': '',
-  'downloadDirectoryDecisionMade': false,
   'bilibiliUid': 0,
   'remote_sync_device_id': '',
 };

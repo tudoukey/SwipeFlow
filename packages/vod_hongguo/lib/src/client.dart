@@ -375,7 +375,9 @@ final class HongguoGatewayClient {
       headers.forEach(request.headers.set);
       if (body != null) request.write(body);
       final response = await request.close().timeout(const Duration(seconds: 60));
-      final text = await response.transform(utf8.decoder).join();
+      // A stalled body must not hold the HttpClient (and the bridge
+      // connection) open for the rest of the process.
+      final text = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 60));
       return (status: response.statusCode, body: text);
     } finally {
       client.close(force: true);

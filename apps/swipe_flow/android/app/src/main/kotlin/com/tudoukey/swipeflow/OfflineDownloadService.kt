@@ -1,5 +1,6 @@
 package com.tudoukey.swipeflow
 
+import android.annotation.TargetApi
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -60,6 +61,24 @@ class OfflineDownloadService : Service() {
     override fun onDestroy() {
         releaseWakeLock()
         super.onDestroy()
+    }
+
+    // Android 15-17 limit background data-sync services to six hours a day and
+    // require a prompt stop here; the partial .part file stays so the Dart
+    // queue can resume it.
+    @TargetApi(35)
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        releaseWakeLock()
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } catch (_: Exception) {
+            // Already leaving foreground.
+        }
+        try {
+            stopSelf()
+        } catch (_: Exception) {
+            // Already stopping.
+        }
     }
 
     private fun acquireWakeLock() {
@@ -125,8 +144,13 @@ class OfflineDownloadService : Service() {
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_PERCENT = "percent"
         private const val CHANNEL_ID = "swipe_flow_offline_download"
-        private const val NOTIFICATION_ID = 20260908
+        private const val NOTIFICATION_ID = 20260910
         private const val COMPLETE_NOTIFICATION_ID = 20260909
+        // Notification ids in use (untagged notices share one namespace):
+        // Recorder 20260906, Recorder alert 20260907 (tag record_alert:<id>),
+        // Update progress 20260907, Update complete 20260908,
+        // Offline progress 20260910, Offline complete 20260909,
+        // LiveAlerts 20261008 (tag live_alert:<key>), FloatingMascot 20261224.
         private const val WAKE_LOCK_TIMEOUT_MS = 6L * 60L * 60L * 1000L
 
         fun start(context: Context, title: String, percent: Int) {
