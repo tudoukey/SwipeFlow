@@ -2,7 +2,7 @@
   "version": "6.2.1",
   "build_number": 6045,
   "version_num": 602106045,
-  "version_desc": "- 对应 Android #142 构建，提交 9080a00。\n- feat(mascot): run FloatingMascotService as a plain service without the ongoing notification (6.2.1+6045)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+  "version_desc": "- 对应 Android #143 构建，提交 41c4ed3。\n- ci(android): remove leftover Chaquopy comments and setup-python step\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
   "prerelease": true,
   "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6045",
   "android_abis": [
@@ -15,7 +15,7 @@
       "version": "6.2.1",
       "build_number": 6045,
       "version_num": 602106045,
-      "version_desc": "- 对应 Android #142 构建，提交 9080a00。\n- feat(mascot): run FloatingMascotService as a plain service without the ongoing notification (6.2.1+6045)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+      "version_desc": "- 对应 Android #143 构建，提交 41c4ed3。\n- ci(android): remove leftover Chaquopy comments and setup-python step\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
       "prerelease": true,
       "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6045",
       "android_abis": [
@@ -28,7 +28,7 @@
       "version": "6.2.1",
       "build_number": 6045,
       "version_num": 602106045,
-      "version_desc": "- 对应 Android #142 构建，提交 9080a00。\n- feat(mascot): run FloatingMascotService as a plain service without the ongoing notification (6.2.1+6045)\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
+      "version_desc": "- 对应 Android #143 构建，提交 41c4ed3。\n- ci(android): remove leftover Chaquopy comments and setup-python step\n- 提供 arm64-v8a、armeabi-v7a、x86_64 三个 Android 包。\n- 固定测试签名，仅供测试，可直接覆盖升级。",
       "prerelease": true,
       "download_url": "https://github.com/tudoukey/SwipeFlow/releases/tag/v6.2.1+6045",
       "windows_msix_available": false
